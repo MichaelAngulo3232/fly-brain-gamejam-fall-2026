@@ -126,4 +126,10 @@ public:
     virtual void ApplyHealing(float Healing, AActor* Healer) override;
 
     virtual void NotifyDanger(const FVector& DangerLocation, AActor* DangerSource) override;
+
+    // ---- weapons ----
+
+    /** scare every fly within Radius of Location, same as a swing does. for salt shots */
+    UFUNCTION(BlueprintCallable, Category = "Fly|Weapons", meta = (WorldContext = "WorldContextObject"))
+    static void WarnFlies(const UObject* WorldContextObject, FVector Location, float Radius, AActor* DangerSource);
 };

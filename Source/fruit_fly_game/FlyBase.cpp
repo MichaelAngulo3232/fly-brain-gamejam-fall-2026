@@ -6,6 +6,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "Engine/DamageEvents.h"
+#include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "DrawDebugHelpers.h"
 
 AFlyBase::AFlyBase()
@@ -176,5 +178,27 @@ void AFlyBase::NotifyDanger(const FVector& DangerLocation, AActor* DangerSource)
     if (!bIsDead)
     {
         BP_OnDanger(DangerLocation, DangerSource);
+    }
+}
+
+void AFlyBase::WarnFlies(const UObject* WorldContextObject, FVector Location, float Radius, AActor* DangerSource)
+{
+    UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+    if (!World || Radius <= 0.f)
+    {
+        return;
+    }
+
+    // find every pawn in the sphere, then keep the flies
+    TArray<FOverlapResult> Overlaps;
+    World->OverlapMultiByObjectType(Overlaps, Location, FQuat::Identity,
+        FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius));
+
+    for (const FOverlapResult& Overlap : Overlaps)
+    {
+        if (AFlyBase* Fly = Cast<AFlyBase>(Overlap.GetActor()))
+        {
+            Fly->NotifyDanger(Location, DangerSource);
+        }
     }
 }
