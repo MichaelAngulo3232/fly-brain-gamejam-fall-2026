@@ -1,0 +1,1 @@
+- Fruit fly model: "White Eyed Male Drosophila Melanogaster" by mlykouretzos (https://sketchfab.com/3d-models/white-eyed-male-drosophila-melanogaster-4d837b982bda4e31abf96d59d8eb525b), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified: cleaned up, recolored, wings rebuilt.
