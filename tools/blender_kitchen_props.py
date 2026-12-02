@@ -1,0 +1,474 @@
+"""blender_kitchen_props.py: builds the kitchen props (counter stuff, faucet, cooktop, gas burner)
+in Blender and exports one FBX each.
+
+Run from the repo root (pick one):
+    blender -b -P tools/blender_kitchen_props.py -- --out SourceArt/Kitchen
+    python3 -I tools/blender_kitchen_props.py --out SourceArt/Kitchen      (with the bpy pip package)
+Then run tools/kitchen_props.py in Unreal to bring them in. Colors live in both files; keep them in sync.
+
+
+Sizes are the greybox sizes from build_kitchen.py (kitchen is 10x real size), in meters:
+1 Blender m = 100 Unreal cm. Pivot is bottom center. The front of each prop faces
+Blender +Y, which is Unreal -Y (into the room, away from the back wall).
+"""
+
+import json
+import math
+import os
+import sys
+
+import bpy  # first: it puts bmesh and mathutils on the path
+import bmesh
+from mathutils import Matrix, Vector
+
+OUT = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "out"
+os.makedirs(OUT, exist_ok=True)
+
+# slot name: (linear rgb, roughness, metallic)
+COLORS = {
+    "Wood":       ((0.32, 0.16, 0.06), 0.55, 0.0),
+    "WoodDark":   ((0.13, 0.065, 0.025), 0.6, 0.0),
+    "Steel":      ((0.62, 0.63, 0.65), 0.28, 1.0),
+    "BlackPlastic": ((0.015, 0.015, 0.017), 0.45, 0.0),
+    "MugRed":     ((0.50, 0.05, 0.04), 0.25, 0.0),
+    "Coffee":     ((0.035, 0.015, 0.008), 0.08, 0.0),
+    "BowlBlue":   ((0.06, 0.17, 0.42), 0.22, 0.0),
+    "AppleRed":   ((0.30, 0.012, 0.015), 0.3, 0.0),
+    "AppleGreen": ((0.30, 0.55, 0.05), 0.35, 0.0),
+    "Orange":     ((0.80, 0.20, 0.01), 0.6, 0.0),
+    "Stem":       ((0.10, 0.06, 0.02), 0.7, 0.0),
+    "Leaf":       ((0.06, 0.25, 0.03), 0.5, 0.0),
+    "Paper":      ((0.88, 0.88, 0.85), 0.85, 0.0),
+    "Cardboard":  ((0.42, 0.27, 0.13), 0.85, 0.0),
+    "SaltGlass":  ((0.80, 0.82, 0.85), 0.12, 0.0),
+    "CerealRed":  ((0.62, 0.04, 0.03), 0.6, 0.0),
+    "CerealWhite": ((0.90, 0.89, 0.85), 0.6, 0.0),
+    "CerealYellow": ((0.95, 0.62, 0.03), 0.5, 0.0),
+    "CerealBlue": ((0.05, 0.20, 0.60), 0.4, 0.0),
+    "Enamel":     ((0.02, 0.02, 0.022), 0.22, 0.0),
+    "CastIron":   ((0.03, 0.03, 0.03), 0.7, 0.0),
+    "BurnerMetal": ((0.22, 0.22, 0.23), 0.5, 1.0),
+    "Flame":      ((0.15, 0.45, 1.0), 1.0, 0.0),   # Unreal uses M_GasFlame for this slot
+}
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+MATS = {}
+
+
+def mat(name):
+    if name not in MATS:
+        rgb, rough, metal = COLORS[name]
+        m = bpy.data.materials.new(name)
+        if m.node_tree is None:
+            m.use_nodes = True
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
+        bsdf.inputs["Roughness"].default_value = rough
+        bsdf.inputs["Metallic"].default_value = metal
+        if name == "Flame":
+            bsdf.inputs["Emission Color"].default_value = (*rgb, 1.0)
+            bsdf.inputs["Emission Strength"].default_value = 12.0
+        MATS[name] = m
+    return MATS[name]
+
+
+def only(obj):
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
+def apply_all(obj):
+    only(obj)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
+def paint(obj, slot):
+    obj.data.materials.clear()
+    obj.data.materials.append(mat(slot))
+    return obj
+
+
+def bevel(obj, width, segments=3, angle=40):
+    mod = obj.modifiers.new("Bevel", "BEVEL")
+    mod.width = width
+    mod.segments = segments
+    mod.limit_method = "ANGLE"
+    mod.angle_limit = math.radians(angle)
+    only(obj)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    return obj
+
+
+def box(slot, size, center, bev=0.0, seg=3, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=center, rotation=rot)
+    o = bpy.context.active_object
+    o.scale = size
+    apply_all(o)
+    if bev > 0:
+        bevel(o, bev, seg)
+    return paint(o, slot)
+
+
+def cyl(slot, r, h, bottom_center, verts=32, rot=(0, 0, 0), bev=0.0, seg=2):
+    x, y, z = bottom_center
+    if rot == (0, 0, 0):
+        loc = (x, y, z + h / 2)
+    else:
+        loc = (x, y, z)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    apply_all(o)
+    if bev > 0:
+        bevel(o, bev, seg)
+    return paint(o, slot)
+
+
+def sphere(slot, r, center, scale=(1, 1, 1), segs=24, rings=14, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=r, location=center, rotation=rot)
+    o = bpy.context.active_object
+    o.scale = scale
+    apply_all(o)
+    return paint(o, slot)
+
+
+def lathe(slot, profile, steps=40, name="Lathe"):
+    """profile: list of (radius, z) going around the outline; spun around Z"""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    vs = [bm.verts.new((r, 0.0, z)) for r, z in profile]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1),
+                   angle=2 * math.pi, steps=steps, use_duplicate=False)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return paint(o, slot)
+
+
+def delete_verts(obj, test):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if test(v.co)], context="VERTS")
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+def text(slot, body, size, center, extrude):
+    bpy.ops.object.text_add(location=(0, 0, 0))
+    o = bpy.context.active_object
+    o.data.body = body
+    o.data.size = size
+    o.data.extrude = extrude
+    o.data.align_x = "CENTER"
+    o.data.align_y = "CENTER"
+    bpy.ops.object.convert(target="MESH")
+    o = bpy.context.active_object
+    # lie it on the front: reads left to right when seen from +Y
+    o.rotation_euler = (math.radians(90), 0, math.radians(180))
+    o.location = center
+    apply_all(o)
+    return paint(o, slot)
+
+
+def finish(name, parts, anchor=None, smooth=35, post=None):
+    """joins parts into SM_<name>, pivot at bottom center (or anchor x,y), smooth, UVs"""
+    only(parts[0])
+    for p in parts:
+        p.select_set(True)
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = o.data.name = "SM_" + name
+    xs = [v.co.x for v in o.data.vertices]
+    ys = [v.co.y for v in o.data.vertices]
+    zs = [v.co.z for v in o.data.vertices]
+    cx, cy = anchor if anchor else ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+    o.data.transform(Matrix.Translation((-cx, -cy, -min(zs))))
+    only(o)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth))
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if post:
+        post(o)
+    return o
+
+
+def tube(slot, points, radius, name="Tube", res=4):
+    """a pipe along a list of points"""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(points) - 1)
+    for p, co in zip(sp.points, points):
+        p.co = (*co, 1.0)
+    cu.bevel_depth = radius
+    cu.bevel_resolution = res
+    cu.use_fill_caps = True
+    o = bpy.data.objects.new(name, cu)
+    bpy.context.collection.objects.link(o)
+    only(o)
+    bpy.ops.object.convert(target="MESH")
+    return paint(bpy.context.active_object, slot)
+
+
+def flame_ring(slot, count, ring_r, z, length, rad, tilt_deg):
+    """small flame tongues around a burner, pointing out and up. stores flame_t: 0 at base, 1 at tip"""
+    me = bpy.data.meshes.new("Flames")
+    bm = bmesh.new()
+    tl = bm.verts.layers.float.new("flame_t")
+    tilt = math.radians(tilt_deg)
+    up = Vector((0, 0, 1))
+    for i in range(count):
+        a = 2 * math.pi * i / count
+        radial = Vector((math.cos(a), math.sin(a), 0))
+        d = (radial * math.cos(tilt) + up * math.sin(tilt)).normalized()
+        u = radial.cross(up).normalized()
+        w = d.cross(u).normalized()
+        base = Vector((ring_r * math.cos(a), ring_r * math.sin(a), z))
+        rings = []
+        for t, r in [(0.0, rad), (0.4, rad * 1.2), (0.75, rad * 0.65)]:
+            ring = []
+            for k in range(6):
+                b = 2 * math.pi * k / 6
+                v = bm.verts.new(base + d * length * t + (u * math.cos(b) + w * math.sin(b)) * r)
+                v[tl] = t
+                ring.append(v)
+            rings.append(ring)
+        tip = bm.verts.new(base + d * length)
+        tip[tl] = 1.0
+        for r0, r1 in zip(rings, rings[1:]):
+            for k in range(6):
+                bm.faces.new((r0[k], r0[(k + 1) % 6], r1[(k + 1) % 6], r1[k]))
+        for k in range(6):
+            bm.faces.new((rings[-1][k], rings[-1][(k + 1) % 6], tip))
+        bm.faces.new(list(reversed(rings[0])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("Flames", me)
+    bpy.context.collection.objects.link(o)
+    return paint(o, slot)
+
+
+def flame_uvs(o):
+    """flame faces get U=0.5, V=0 at the base to 1 at the tip, so Unreal can fade the tips"""
+    idx = [i for i, m in enumerate(o.data.materials) if m.name == "Flame"][0]
+    att = o.data.attributes["flame_t"]
+    uv = o.data.uv_layers.active.data
+    for poly in o.data.polygons:
+        if poly.material_index == idx:
+            poly.use_smooth = True
+            for li in poly.loop_indices:
+                uv[li].uv = (0.5, att.data[o.data.loops[li].vertex_index].value)
+    o.data.attributes.remove(att)
+
+
+props = []
+
+# ---------------- cutting board: 5.0 x 3.5 x 0.3, rounded corners, juice groove, handle hole
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.15))
+board = bpy.context.active_object
+board.scale = (5.0, 3.5, 0.3)
+apply_all(board)
+bm = bmesh.new()
+bm.from_mesh(board.data)
+vertical = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 0.1]
+bmesh.ops.bevel(bm, geom=vertical, offset=0.45, segments=8, affect="EDGES", profile=0.5)
+bm.to_mesh(board.data)
+bm.free()
+hole = cyl("Wood", 0.15, 1.0, (2.2, 0, -0.3), verts=24)
+mod = board.modifiers.new("Hole", "BOOLEAN")
+mod.operation = "DIFFERENCE"
+mod.object = hole
+mod.solver = "EXACT"
+only(board)
+bpy.ops.object.modifier_apply(modifier=mod.name)
+bpy.data.objects.remove(hole, do_unlink=True)
+bevel(board, 0.05, 1, angle=60)   # one segment keeps the top flat-shaded
+paint(board, "Wood")
+props.append(finish("CuttingBoard", [board]))
+
+# ---------------- knife block: 1.5 x 2.3 wedge, back 2.6 tall, front 1.7, five handles
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+block = bpy.context.active_object
+block.scale = (1.5, 2.3, 1.0)
+apply_all(block)
+for v in block.data.vertices:
+    if v.co.z > 0.5:
+        v.co.z = 2.6 if v.co.y < 0 else 1.7
+    else:
+        v.co.z = 0.0
+bevel(block, 0.05, 2)
+paint(block, "Wood")
+parts = [block]
+slope = (1.7 - 2.6) / 2.3                      # height change per meter toward the front (+Y)
+n = Vector((0.0, -slope, 1.0)).normalized()     # top face normal, tilted toward the front
+tilt = math.atan2(n.y, n.z)
+for x, y in [(-0.42, -0.55), (0.0, -0.55), (0.42, -0.55), (-0.21, 0.25), (0.21, 0.25)]:
+    z = 2.6 + (y + 1.15) * slope
+    base = Vector((x, y, z))
+    bolster = box("Steel", (0.15, 0.34, 0.08), base + n * 0.03, bev=0.02, seg=2, rot=(-tilt, 0, 0))
+    handle = box("BlackPlastic", (0.13, 0.30, 0.85), base + n * (0.07 + 0.425), bev=0.05, seg=3, rot=(-tilt, 0, 0))
+    parts += [bolster, handle]
+props.append(finish("KnifeBlock", parts))
+
+# ---------------- toaster: 3.0 x 2.0 x 2.2, two slots, lever and dial on the +X end
+body = box("Steel", (3.0, 2.0, 2.0), (0, 0, 1.12), bev=0.32, seg=5)
+plinth = box("BlackPlastic", (2.9, 1.9, 0.14), (0, 0, 0.07), bev=0.06, seg=2)
+parts = [body, plinth]
+for y in (-0.33, 0.33):
+    parts.append(box("BlackPlastic", (2.2, 0.28, 0.6), (0, y, 2.12 - 0.3 + 0.004)))
+parts.append(box("BlackPlastic", (0.04, 0.12, 1.0), (1.5, 0, 1.25)))                     # lever slit
+parts.append(box("BlackPlastic", (0.28, 0.16, 0.16), (1.62, 0, 1.55), bev=0.04, seg=2))  # lever
+parts.append(cyl("BlackPlastic", 0.13, 0.1, (1.52, 0, 0.6), verts=24, rot=(0, math.radians(90), 0), bev=0.02))
+props.append(finish("Toaster", parts))
+
+# ---------------- mug: 0.7 wide, 0.95 tall, handle on +X, coffee inside
+cup = lathe("MugRed", [(0.0, 0.0), (0.31, 0.0), (0.35, 0.04), (0.35, 0.95), (0.31, 0.95),
+                       (0.30, 0.90), (0.30, 0.10), (0.0, 0.10)], steps=40, name="Cup")
+coffee = cyl("Coffee", 0.302, 0.02, (0, 0, 0.78), verts=40)
+bpy.ops.mesh.primitive_torus_add(major_radius=0.19, minor_radius=0.05, major_segments=28, minor_segments=12,
+                                 location=(0.48, 0, 0.5), rotation=(math.radians(90), 0, 0))
+handle = bpy.context.active_object
+apply_all(handle)
+delete_verts(handle, lambda c: c.x < 0.305)
+paint(handle, "MugRed")
+props.append(finish("CoffeeMug", [cup, coffee, handle], anchor=(0.0, 0.0)))
+
+# ---------------- fruit bowl: 2.5 wide blue bowl with apples and an orange
+bowl = lathe("BowlBlue", [(0.0, 0.13), (0.55, 0.16), (0.88, 0.30), (1.10, 0.50), (1.21, 0.73),
+                          (1.25, 0.76), (1.28, 0.73), (1.15, 0.46), (0.88, 0.22), (0.62, 0.08),
+                          (0.58, 0.0), (0.46, 0.0), (0.44, 0.05), (0.0, 0.07)], steps=48, name="Bowl")
+parts = [bowl]
+
+
+def apple(slot, center, r=0.4):
+    o = sphere(slot, r, center, scale=(1, 1, 0.9), segs=28, rings=16)
+    cx, cy, cz = center
+    for v in o.data.vertices:
+        d2 = (v.co.x - cx) ** 2 + (v.co.y - cy) ** 2
+        dz = v.co.z - cz
+        if dz < 0:   # narrower toward the bottom, like an apple
+            k = 1 - 0.16 * (-dz / (0.9 * r))
+            v.co.x = cx + (v.co.x - cx) * k
+            v.co.y = cy + (v.co.y - cy) * k
+            v.co.z += 0.04 * math.exp(-d2 / 0.01)
+        else:        # dimple on top where the stem goes
+            v.co.z -= 0.09 * math.exp(-d2 / 0.02)
+    top = cz + r * 0.9 - 0.09
+    stem = cyl("Stem", 0.03, 0.24, (cx, cy, top + 0.09), verts=8, rot=(0.3, 0.15, 0))
+    leaf = sphere("Leaf", 0.17, (cx + 0.15, cy - 0.02, top + 0.09), scale=(1.0, 0.38, 0.07), segs=12, rings=6,
+                  rot=(0, -0.55, 0.5))
+    return [o, stem, leaf]
+
+
+parts += apple("AppleRed", (-0.42, -0.18, 0.52))
+parts += apple("AppleGreen", (0.40, -0.22, 0.52))
+parts.append(sphere("Orange", 0.38, (0.0, 0.45, 0.50), segs=28, rings=16))
+parts += apple("AppleRed", (0.02, 0.05, 1.08))
+props.append(finish("FruitBowl", parts, anchor=(0.0, 0.0)))
+
+# ---------------- salt shaker: 0.37 wide, frosted body, steel cap with holes
+glass = cyl("SaltGlass", 0.18, 0.66, (0, 0, 0), verts=32, bev=0.03)
+cap = cyl("Steel", 0.185, 0.22, (0, 0, 0.64), verts=32)
+dome = sphere("Steel", 0.185, (0, 0, 0.86), scale=(1, 1, 0.4), segs=32, rings=10)
+delete_verts(dome, lambda c: c.z < 0.859)
+parts = [glass, cap, dome]
+for x, y in [(0, 0), (0.07, 0), (-0.07, 0), (0, 0.07), (0, -0.07)]:
+    r = math.hypot(x, y)
+    z = 0.86 + 0.074 * math.sqrt(max(0.0, 1 - (r / 0.185) ** 2))
+    parts.append(cyl("BlackPlastic", 0.018, 0.02, (x, y, z - 0.012), verts=10))
+props.append(finish("SaltShaker", parts))
+
+# ---------------- paper towels: 1.1 wide roll on a stand
+stand = cyl("WoodDark", 0.55, 0.1, (0, 0, 0), verts=40, bev=0.03)
+rod = cyl("Steel", 0.045, 2.85, (0, 0, 0.1), verts=16)
+knob = sphere("Steel", 0.08, (0, 0, 2.97), segs=16, rings=8)
+roll = cyl("Paper", 0.5, 2.5, (0, 0, 0.14), verts=48, bev=0.04, seg=3)
+core = cyl("Cardboard", 0.17, 2.52, (0, 0, 0.13), verts=24)
+props.append(finish("PaperTowels", [stand, rod, knob, roll, core]))
+
+# ---------------- cereal box: 2.0 x 0.7 x 3.0, label on the front (+Y)
+carton = box("CerealRed", (2.0, 0.7, 3.0), (0, 0, 1.5), bev=0.015, seg=1)
+panel = box("CerealWhite", (1.6, 0.02, 1.45), (0, 0.352, 1.1), bev=0.008, seg=1)
+bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=0.55, depth=0.02, location=(0, 0.365, 0.95),
+                                    rotation=(math.radians(90), 0, 0), end_fill_type="TRIFAN")
+bowl_art = bpy.context.active_object
+apply_all(bowl_art)
+delete_verts(bowl_art, lambda c: c.z > 0.951)
+paint(bowl_art, "CerealBlue")
+parts = [carton, panel, bowl_art]
+for x, z in [(-0.32, 1.0), (-0.12, 1.05), (0.1, 1.02), (0.3, 0.99), (-0.2, 1.17), (0.02, 1.2), (0.2, 1.15)]:
+    parts.append(sphere("CerealYellow", 0.1, (x, 0.37, z), scale=(1, 0.25, 0.7), segs=12, rings=6))
+parts.append(text("CerealYellow", "CRUNCH", 0.36, (0, 0.36, 2.4), 0.012))
+parts.append(text("CerealWhite", "flakes", 0.22, (0, 0.36, 2.02), 0.008))
+props.append(finish("CerealBox", parts, anchor=(0.0, 0.0)))   # carton centered, so the label side sticks out on +Y (the import script checks this)
+
+# ---------------- faucet: gooseneck, spout reaches 1.9 m toward the room (+Y), lever on +X
+parts = [cyl("Steel", 0.32, 0.05, (0, 0, 0), verts=40, bev=0.015),
+         cyl("Steel", 0.17, 0.5, (0, 0, 0.05), verts=32, bev=0.03)]
+R = 0.95
+path = [(0, 0, 0.5), (0, 0, 2.2), (0, 0, 3.0)]
+for i in range(1, 29):
+    th = math.pi - math.pi * i / 28
+    path.append((0, R + R * math.cos(th), 3.0 + R * math.sin(th)))
+path.append((0, 2 * R, 2.8))
+parts.append(tube("Steel", path, 0.1, name="Neck"))
+parts.append(cyl("Steel", 0.125, 0.14, (0, 2 * R, 2.68), verts=32, bev=0.02))          # spout tip
+parts.append(cyl("BlackPlastic", 0.085, 0.01, (0, 2 * R, 2.675), verts=24))            # aerator
+parts.append(cyl("Steel", 0.09, 0.14, (0.2, 0, 0.36), verts=24, rot=(0, math.radians(90), 0)))  # lever hub
+parts.append(tube("Steel", [(0.25, 0, 0.36), (0.3, -0.06, 0.6), (0.32, -0.14, 0.85)], 0.035, name="Lever"))
+props.append(finish("Faucet", parts, anchor=(0.0, 0.0)))
+
+# ---------------- cooktop: 8.0 x 6.0 black plate, steel rim, 0.10 thick (burners sit on top)
+plate = box("Enamel", (7.9, 5.9, 0.1), (0, 0, 0.05), bev=0.01, seg=1)
+rim = [box("Steel", (8.0, 0.06, 0.105), (0, y, 0.0525)) for y in (-2.97, 2.97)]
+rim += [box("Steel", (0.06, 6.0, 0.105), (x, 0, 0.0525)) for x in (-3.97, 3.97)]
+props.append(finish("Cooktop", [plate] + rim, anchor=(0.0, 0.0)))
+
+# ---------------- gas burner: burner head, blue flame ring, cast-iron grate 2.8 x 2.6
+parts = [cyl("Steel", 0.62, 0.02, (0, 0, 0), verts=40),
+         cyl("BurnerMetal", 0.46, 0.12, (0, 0, 0.02), verts=36, bev=0.015),
+         cyl("Enamel", 0.38, 0.05, (0, 0, 0.14), verts=36, bev=0.02),
+         flame_ring("Flame", 18, 0.47, 0.1, 0.24, 0.045, 38)]
+GX, GY, GH, BAR = 1.4, 1.3, 0.46, 0.09
+for y in (-GY + BAR / 2, GY - BAR / 2):                                     # frame
+    parts.append(box("CastIron", (2 * GX, BAR, 0.1), (0, y, GH - 0.05), bev=0.015, seg=1))
+for x in (-GX + BAR / 2, GX - BAR / 2):
+    parts.append(box("CastIron", (BAR, 2 * GY, 0.1), (x, 0, GH - 0.05), bev=0.015, seg=1))
+for x in (-GX + BAR / 2, GX - BAR / 2):                                     # legs
+    for y in (-GY + BAR / 2, GY - BAR / 2):
+        parts.append(box("CastIron", (BAR, BAR, GH - 0.1), (x, y, (GH - 0.1) / 2), bev=0.01, seg=1))
+for ang in range(0, 360, 45):                                               # pan supports
+    a = math.radians(ang)
+    inner = 0.62
+    outer = min(GX / max(abs(math.cos(a)), 1e-6), GY / max(abs(math.sin(a)), 1e-6)) - BAR / 2
+    mid = (inner + outer) / 2
+    parts.append(box("CastIron", (outer - inner, 0.07, 0.1), (math.cos(a) * mid, math.sin(a) * mid, GH - 0.05),
+                     bev=0.012, seg=1, rot=(0, 0, a)))
+props.append(finish("GasBurner", parts, anchor=(0.0, 0.0), post=flame_uvs))
+
+# ---------------- export
+report = {}
+for o in props:
+    only(o)
+    path = os.path.join(OUT, o.name + ".fbx")
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={"MESH"},
+        apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE",
+        axis_forward="-Z", axis_up="Y",
+        mesh_smooth_type="FACE", use_mesh_modifiers=True,
+        add_leaf_bones=False, bake_anim=False, path_mode="AUTO")
+    dims = [round(d, 3) for d in o.dimensions]
+    tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    report[o.name] = {"size_m": dims, "tris": tris, "slots": [m.name for m in o.data.materials]}
+    print(f"{o.name:16s} size {dims}  tris {tris:5d}  slots {report[o.name]['slots']}")
+
+print("DONE")
