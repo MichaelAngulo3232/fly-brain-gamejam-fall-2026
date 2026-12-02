@@ -28,7 +28,15 @@
 #  11. wall art: fly brain poster + Brainana portrait + banana family portrait on the front wall,
 #      "KNOW YOUR ENEMY" poster on the left wall, banana cross above the door. napkins get the
 #      Brainana print. images live in SourceArt/Kitchen/Textures (drawn by tools/draw_kitchen_art.py)
-#  12. saves everything. Ctrl+Z undoes the level part.
+#  12. baseboards along every wall (11 cm tall like a real one, same white as the door and window trim),
+#      stopping at the cabinets and the door casing. the fridge and trash can sit just in front of them
+#  13. ceiling lights: the 3 plain glowing discs become real schoolhouse fixtures (black stem, frosted
+#      glass globe), and each point light moves into the middle of its globe so the light really comes
+#      out of the fixture. same lights, same brightness and color, so the room keeps its look
+#  14. layout: the entry door (and the banana cross above it) moves down the right wall to the dining end,
+#      so you walk in onto the table instead of into the fridge/stove corner and the fridge door no longer
+#      swings across the doorway. the fridge tucks up against the end of the counter (3 cm gap)
+#  15. saves everything. Ctrl+Z undoes the level part.
 
 import os
 
@@ -39,7 +47,7 @@ LEVEL = "/Game/FlyGame/Maps/Lvl_Kitchen"
 PROPS = ["CuttingBoard", "KnifeBlock", "Toaster", "CoffeeMug", "FruitBowl",
          "SaltShaker", "PaperTowels", "CerealBox", "Faucet", "Cooktop", "GasBurner",
          "FridgeBody", "FridgeDoor", "TrashCan", "TableTop", "TableLeg", "DiningChair", "PlaceSetting",
-         "ThawingChicken", "Sponge", "RubberGloves", "PosterFrame", "PortraitFrame", "BananaCross"]
+         "ThawingChicken", "Sponge", "RubberGloves", "PosterFrame", "PortraitFrame", "BananaCross", "Baseboard", "CeilingLight"]
 
 # image file -> roughness (napkin is cloth, prints are paper, paintings are varnished)
 PICTURES = {"T_BrainanaNapkin": 0.9, "T_PosterFlyBrain": 0.55, "T_PosterKnowYourEnemy": 0.55,
@@ -112,6 +120,9 @@ COLORS = {
     "BananaTip":    ((0.10, 0.06, 0.02), 0.6, 0.0),
     "BananaStem":   ((0.28, 0.30, 0.06), 0.6, 0.0),
     "BananaArm":    ((0.06, 0.045, 0.03), 0.5, 0.0),
+    "Trim":         ((0.85, 0.85, 0.82), 0.35, 0.0),   # only used if the room's M_TrimWhite is missing
+    "MatteBlack":   ((0.025, 0.025, 0.025), 0.5, 0.6),
+    "LampGlass":    ((0.95, 0.93, 0.88), 0.3, 0.0),     # only used if the room's M_LampGlow is missing
 }
 
 assets = unreal.EditorAssetLibrary
@@ -312,6 +323,12 @@ def flame_material():
 
 
 instances["Flame"] = flame_material()
+trim_path = "/Game/FlyGame/Environment/M_TrimWhite"
+if assets.does_asset_exist(trim_path):
+    instances["Trim"] = assets.load_asset(trim_path)          # baseboards match the door and window trim
+glow_path = "/Game/FlyGame/Environment/M_LampGlow"
+if assets.does_asset_exist(glow_path):
+    instances["LampGlass"] = assets.load_asset(glow_path)     # same glow the old ceiling discs had
 
 # ---- pictures: import the images, one material with a Picture slot, an instance per image ----
 TEX_DIR = PROPS_DIR + "/Textures"
@@ -595,7 +612,7 @@ with unreal.ScopedEditorTransaction("Fridge and trash can"):
     else:
         if front_fix != 0.0:
             log("heads up: the props needed turning, so the fridge door may face the wall. tell Claude")
-        where = unreal.Vector(counter_right + 175.0 + 375.0, back_face - 355.0, floor_top)
+        where = unreal.Vector(counter_right + 30.0 + 375.0, back_face - 385.0, floor_top)    # snug to the counter, clear of the baseboard
         fridge = by_label.get("Fridge")
         if fridge is None:
             fridge = actors.spawn_actor_from_class(fridge_cls, where, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
@@ -609,7 +626,7 @@ with unreal.ScopedEditorTransaction("Fridge and trash can"):
             comp.set_static_mesh(meshes[mesh_name])
         placed.append("Fridge")
 
-    where = unreal.Vector(counter_left - 150.0 - 180.0, back_face - 210.0, floor_top)
+    where = unreal.Vector(counter_left - 150.0 - 180.0, back_face - 240.0, floor_top)
     can = by_label.get("TrashCan")
     if can is None:
         can = actors.spawn_actor_from_object(meshes["TrashCan"], where, unreal.Rotator(roll=0.0, pitch=0.0, yaw=front_fix))
@@ -664,6 +681,23 @@ with unreal.ScopedEditorTransaction("Dining set"):
     place("Sponge", "Sponge", -620.0, 60.0, counter_top, 0.0, folder="Kitchen")
     place("RubberGloves", "RubberGloves", -578.0, 320.0, counter_top, 0.0, folder="Kitchen")
 
+# ---- 14. move the entry door to the dining end of the right wall (before the cross and baseboards use it) ----
+DOOR_CENTER_Y = -3400.0                     # cm. old spot was about -1000, next to the fridge
+door_parts = [a for l, a in by_label.items() if l == "Door" or l.startswith("Door_")]
+if door_parts:
+    ys = [bounds(a) for a in door_parts]
+    now_center = (min(o.y - e.y for o, e in ys) + max(o.y + e.y for o, e in ys)) / 2.0
+    shift = DOOR_CENTER_Y - now_center
+    if abs(shift) > 1.0:
+        with unreal.ScopedEditorTransaction("Move door"):
+            for a in door_parts:
+                a.modify()
+                l_ = a.get_actor_location()
+                a.set_actor_location(unreal.Vector(l_.x, l_.y + shift, l_.z), False, False)
+        log(f"door moved {shift:+.0f} cm along the right wall")
+    else:
+        log("door already at the dining end")
+
 # ---- 11. wall art ----
 def edge(label, side, default):
     """one face of an actor's bounds: side is e.g. 'max_x' or 'min_y' or 'center_y'"""
@@ -698,6 +732,68 @@ with unreal.ScopedEditorTransaction("Wall art"):
         if image and image in pictures:
             comp = actor.get_component_by_class(unreal.StaticMeshComponent)
             comp.set_material(comp.get_material_index("Picture"), pictures[image])
+
+# ---- 12. baseboards ----
+def span(prefixes, axis):
+    """lowest and highest edge along an axis over every actor whose label starts with one of prefixes"""
+    bs = [bounds(a) for l, a in by_label.items() if l.startswith(prefixes)]
+    if not bs:
+        return None
+    return (min(getattr(o, axis) - getattr(e, axis) for o, e in bs),
+            max(getattr(o, axis) + getattr(e, axis) for o, e in bs))
+
+
+cab = span(("Cabinets", "BaseDoor"), "x") or (-1800.0, 1800.0)
+door = span(("Door",), "y") or (-1480.0, -520.0)
+runs = [  # label, x, y, yaw (0 faces -Y), length in cm
+    ("Baseboard_BackLeft", (left_inner + cab[0]) / 2, back_face, 0.0, cab[0] - left_inner),
+    ("Baseboard_BackRight", (cab[1] + right_inner) / 2, back_face, 0.0, right_inner - cab[1]),
+    ("Baseboard_Front", (left_inner + right_inner) / 2, front_inner, 180.0, right_inner - left_inner),
+    ("Baseboard_Left", left_inner, (front_inner + back_face) / 2, 90.0, back_face - front_inner),
+    ("Baseboard_RightFront", right_inner, (front_inner + door[0]) / 2, -90.0, door[0] - front_inner),
+    ("Baseboard_RightBack", right_inner, (door[1] + back_face) / 2, -90.0, back_face - door[1]),
+]
+with unreal.ScopedEditorTransaction("Baseboards"):
+    for label, x, y, yaw, length in runs:
+        if length < 5.0:
+            continue
+        actor = place(label, "Baseboard", x, y, floor_top, yaw, folder="Kitchen/Trim")
+        actor.set_actor_scale3d(unreal.Vector(length / 100.0, 0.7, 0.8))   # 1 m piece; 0.7 = 30% thinner, 0.8 = 20% shorter (about 9 cm)
+
+# ---- 13. ceiling lights ----
+GLOBE_CENTER = 130.0                       # cm from the bottom of the fixture to the middle of the glass globe
+ceil = by_label.get("Ceiling")
+ceiling_z = (bounds(ceil)[0].z - bounds(ceil)[1].z) if ceil is not None else 2100.0
+box_ = meshes["CeilingLight"].get_bounding_box()
+fixture_h = box_.max.z - box_.min.z
+lights_done = []
+with unreal.ScopedEditorTransaction("Ceiling lights"):
+    for side in ("Left", "Middle", "Right"):
+        light = by_label.get(f"CeilingLight_{side}")
+        disc = by_label.get(f"CeilingLight_{side}_Fixture")
+        ref = light or disc
+        if ref is None:
+            log(f"no CeilingLight_{side}, skipped")
+            continue
+        loc = ref.get_actor_location()
+        bottom = ceiling_z - fixture_h                     # canopy flush with the ceiling
+        fixture = place(f"CeilingLight_{side}_Fixture", "CeilingLight", loc.x, loc.y, bottom, 0.0, folder="RoomExtras")
+        fixture.set_actor_scale3d(unreal.Vector(1.0, 1.0, 1.0))
+        comp = fixture.get_component_by_class(unreal.StaticMeshComponent)
+        try:
+            comp.set_editor_property("override_materials", [])
+        except Exception:
+            pass
+        comp.set_cast_shadow(False)                       # the glass mustn't block its own bulb
+        if light is not None:
+            light.modify()
+            light.set_actor_location(unreal.Vector(loc.x, loc.y, bottom + GLOBE_CENTER), False, False)
+            pl = light.get_component_by_class(unreal.PointLightComponent)
+            if pl is not None:
+                pl.modify()
+                pl.set_editor_property("source_radius", 90.0)   # light spreads from the whole globe
+        lights_done.append(side)
+log(f"ceiling lights: {', '.join(lights_done) or 'none found'}")
 
 levels.save_current_level()
 log(f"sink parts made steel: {', '.join(steel) or 'none found'}")

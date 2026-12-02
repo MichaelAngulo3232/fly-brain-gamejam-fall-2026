@@ -1,5 +1,5 @@
 """blender_kitchen_props.py: builds the kitchen props (counter stuff, faucet, stove, fridge, trash can,
-dining set, sink stuff, picture frames, banana cross) in Blender and exports one FBX each.
+dining set, sink stuff, picture frames, banana cross, baseboard, ceiling light) in Blender and exports one FBX each.
 
 Run from the repo root (pick one):
     blender -b -P tools/blender_kitchen_props.py -- --out SourceArt/Kitchen
@@ -72,6 +72,9 @@ COLORS = {
     "BananaTip":  ((0.10, 0.06, 0.02), 0.6, 0.0),
     "BananaStem": ((0.28, 0.30, 0.06), 0.6, 0.0),
     "BananaArm":  ((0.06, 0.045, 0.03), 0.5, 0.0),
+    "Trim":       ((0.85, 0.85, 0.82), 0.35, 0.0),     # Unreal uses the room's M_TrimWhite (same as door/window trim)
+    "MatteBlack": ((0.025, 0.025, 0.025), 0.5, 0.6),
+    "LampGlass":  ((0.95, 0.93, 0.88), 0.3, 0.0),     # Unreal uses the room's glowing M_LampGlow here
 }
 ART = sys.argv[sys.argv.index("--art") + 1] if "--art" in sys.argv else None   # optional: show images in previews
 
@@ -93,6 +96,9 @@ def mat(name):
             img = m.node_tree.nodes.new("ShaderNodeTexImage")
             img.image = bpy.data.images.load(os.path.join(ART, "T_BrainanaNapkin.png"))
             m.node_tree.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
+        if name == "LampGlass":
+            bsdf.inputs["Emission Color"].default_value = (1.0, 0.92, 0.78, 1.0)
+            bsdf.inputs["Emission Strength"].default_value = 6.0
         if name == "Flame":
             bsdf.inputs["Emission Color"].default_value = (*rgb, 1.0)
             bsdf.inputs["Emission Strength"].default_value = 12.0
@@ -774,6 +780,55 @@ for side in (-1, 1):
     parts.append(sphere("BananaYellow", 0.1, hand, scale=(1.0, 0.75, 1.0)))
     parts.append(sphere("BananaYellow", 0.12, (mid_x + side * half * 0.75, 0.42, SH), scale=(1.0, 0.9, 0.9)))   # shoulder blend
 props.append(finish("BananaCross", parts, anchor=(0.0, 0.0)))
+
+# ---------------- baseboard: 1 m piece (Unreal stretches it along its length), 11 cm tall like a real one.
+# back against the wall at y = 0, profile faces +Y: flat board, rounded cap on top, quarter-round shoe at the floor
+prof = [(0.0, 0.0), (0.26, 0.0)]
+for k in range(1, 7):                                              # shoe: quarter circle, radius 0.12
+    a_ = math.radians(90 * k / 6)
+    prof.append((0.14 + 0.12 * math.cos(a_), 0.12 * math.sin(a_)))
+prof += [(0.14, 0.92), (0.16, 0.95), (0.185, 0.985)]
+for k in range(1, 7):                                              # rounded cap
+    a_ = math.radians(90 * k / 6)
+    prof.append((0.07 + 0.115 * math.cos(a_), 0.985 + 0.115 * math.sin(a_)))
+prof += [(0.0, 1.1)]
+me = bpy.data.meshes.new("Baseboard")
+bm = bmesh.new()
+L = [bm.verts.new((-0.5, y, z)) for y, z in prof]
+R = [bm.verts.new((0.5, y, z)) for y, z in prof]
+n_ = len(prof)
+for i in range(n_):
+    j = (i + 1) % n_
+    bm.faces.new((L[i], L[j], R[j], R[i]))
+bm.faces.new(L[::-1])
+bm.faces.new(R)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+bm.to_mesh(me)
+bm.free()
+bb = bpy.data.objects.new("Baseboard", me)
+bpy.context.collection.objects.link(bb)
+paint(bb, "Trim")
+props.append(finish("Baseboard", [bb], anchor=(0.0, 0.0), smooth=40))
+
+# ---------------- ceiling light: schoolhouse-style semi-flush fixture, about 43 cm tall and 25 cm wide (10x).
+# frosted glass globe on a black fitter, short stem, ceiling canopy. pivot = bottom of the globe;
+# the globe's center (where the light goes) is GLOBE_CENTER above the pivot
+GLOBE_CENTER = 1.3
+gp = [(0.0, 0.0)]
+for k in range(1, 25):                       # smooth globe: round bottom, widest at GLOBE_CENTER, neck at the top
+    th = math.pi * k / 24
+    r = 1.25 * math.sin(th)
+    z = 1.3 - 1.3 * math.cos(th)
+    if z > 2.3:
+        r = max(r, 0.58)
+    gp.append((r, min(z, 2.6)))
+gp += [(0.58, 2.6), (0.0, 2.6)]
+globe = lathe("LampGlass", gp, steps=48, name="Globe")
+parts = [globe,
+         cyl("MatteBlack", 0.62, 0.28, (0, 0, 2.55), verts=40, bev=0.03),          # fitter holding the glass
+         cyl("MatteBlack", 0.07, 1.25, (0, 0, 2.83), verts=16),                     # stem
+         cyl("MatteBlack", 0.66, 0.16, (0, 0, 4.08), verts=40, bev=0.04)]          # canopy on the ceiling
+props.append(finish("CeilingLight", parts, anchor=(0.0, 0.0), smooth=60))
 
 # ---------------- export
 report = {}
