@@ -3,7 +3,8 @@
 # for the real objects (same idea as grapple_handles.py did for the cabinets).
 # Run it in Unreal's Cmd box (bottom of the Output Log), with Lvl_Kitchen open:
 #   py "/Users/miclo/Desktop/Git Projects/fruit_fly_game/tools/kitchen_props.py"
-# Safe to run again (re-imports the FBX files and re-places the props).
+# Safe to run again: it re-imports the FBX files and refreshes meshes/materials, but anything already in the
+# level stays exactly where you put it. only brand-new things get placed, and the baseboards refit the walls.
 #
 # what it does:
 #   1. imports <project>/SourceArt/Kitchen/SM_*.fbx into Content/FlyGame/Environment/Props
@@ -446,20 +447,19 @@ with unreal.ScopedEditorTransaction("Kitchen props"):
         actor.modify()
         loc = actor.get_actor_location()
         current = comp.get_editor_property("static_mesh")
-        if current is not None and current.get_path_name().startswith("/Engine/BasicShapes"):
-            bottom = loc.z - actor.get_actor_scale3d().z * 50.0   # basic shapes are 100 cm, centered
-            yaw = actor.get_actor_rotation().yaw + front_fix
-        else:
-            bottom = loc.z                                        # already a prop: pivot is the bottom
-            yaw = actor.get_actor_rotation().yaw
+        first_time = current is not None and current.get_path_name().startswith("/Engine/BasicShapes")
         comp.set_static_mesh(meshes[mesh_name])
         try:
             comp.set_editor_property("override_materials", [])  # let the mesh's own colors show
         except Exception:
             pass
-        actor.set_actor_scale3d(unreal.Vector(1.0, 1.0, 1.0))
-        actor.set_actor_location(unreal.Vector(loc.x, loc.y, bottom), False, False)
-        actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False)
+        if first_time:                                            # gray shape -> prop: sit it on the counter once
+            bottom = loc.z - actor.get_actor_scale3d().z * 50.0   # basic shapes are 100 cm, centered
+            yaw = actor.get_actor_rotation().yaw + front_fix
+            actor.set_actor_scale3d(unreal.Vector(1.0, 1.0, 1.0))
+            actor.set_actor_location(unreal.Vector(loc.x, loc.y, bottom), False, False)
+            actor.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), False)
+        # already a prop: leave it where you put it
         if new_label:
             actor.set_actor_label(new_label)
         if extra_tags:
@@ -614,12 +614,11 @@ with unreal.ScopedEditorTransaction("Fridge and trash can"):
             log("heads up: the props needed turning, so the fridge door may face the wall. tell Claude")
         where = unreal.Vector(counter_right + 30.0 + 375.0, back_face - 385.0, floor_top)    # snug to the counter, clear of the baseboard
         fridge = by_label.get("Fridge")
-        if fridge is None:
+        if fridge is None:                                        # only placed the first time
             fridge = actors.spawn_actor_from_class(fridge_cls, where, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
             fridge.set_actor_label("Fridge")
             fridge.set_folder_path("Kitchen")
         fridge.modify()
-        fridge.set_actor_location(where, False, False)
         for prop, mesh_name in (("body", "FridgeBody"), ("door", "FridgeDoor")):
             comp = fridge.get_editor_property(prop)
             comp.modify()
@@ -628,12 +627,11 @@ with unreal.ScopedEditorTransaction("Fridge and trash can"):
 
     where = unreal.Vector(counter_left - 150.0 - 180.0, back_face - 240.0, floor_top)
     can = by_label.get("TrashCan")
-    if can is None:
+    if can is None:                                               # only placed the first time
         can = actors.spawn_actor_from_object(meshes["TrashCan"], where, unreal.Rotator(roll=0.0, pitch=0.0, yaw=front_fix))
         can.set_actor_label("TrashCan")
         can.set_folder_path("Kitchen")
     can.modify()
-    can.set_actor_location(where, False, False)
     can.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(meshes["TrashCan"])
     placed.append("TrashCan")
 
@@ -646,7 +644,8 @@ cx, cy = 0.0, (counter_front + front_inner) / 2.0          # centered between co
 table_z = floor_top + 750.0                                  # 75 cm table
 
 
-def place(label, mesh_name, x, y, z, yaw, folder="Kitchen/Dining"):
+def place(label, mesh_name, x, y, z, yaw, folder="Kitchen/Dining", refit=False):
+    """new actor: put it at x, y, z. existing actor: keep your position (refit=True moves it anyway)"""
     actor = by_label.get(label)
     where = unreal.Vector(x, y, z)
     rot = unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw + front_fix)
@@ -654,9 +653,11 @@ def place(label, mesh_name, x, y, z, yaw, folder="Kitchen/Dining"):
         actor = actors.spawn_actor_from_object(meshes[mesh_name], where, rot)
         actor.set_actor_label(label)
         actor.set_folder_path(folder)
+        by_label[label] = actor
     actor.modify()
-    actor.set_actor_location(where, False, False)
-    actor.set_actor_rotation(rot, False)
+    if refit:
+        actor.set_actor_location(where, False, False)
+        actor.set_actor_rotation(rot, False)
     actor.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(meshes[mesh_name])
     placed.append(label)
     return actor
@@ -688,7 +689,7 @@ if door_parts:
     ys = [bounds(a) for a in door_parts]
     now_center = (min(o.y - e.y for o, e in ys) + max(o.y + e.y for o, e in ys)) / 2.0
     shift = DOOR_CENTER_Y - now_center
-    if abs(shift) > 1.0:
+    if now_center > -2000.0:                # still at the old spot by the fridge: move it once
         with unreal.ScopedEditorTransaction("Move door"):
             for a in door_parts:
                 a.modify()
@@ -696,7 +697,7 @@ if door_parts:
                 a.set_actor_location(unreal.Vector(l_.x, l_.y + shift, l_.z), False, False)
         log(f"door moved {shift:+.0f} cm along the right wall")
     else:
-        log("door already at the dining end")
+        log("door left where it is")
 
 # ---- 11. wall art ----
 def edge(label, side, default):
@@ -757,7 +758,7 @@ with unreal.ScopedEditorTransaction("Baseboards"):
     for label, x, y, yaw, length in runs:
         if length < 5.0:
             continue
-        actor = place(label, "Baseboard", x, y, floor_top, yaw, folder="Kitchen/Trim")
+        actor = place(label, "Baseboard", x, y, floor_top, yaw, folder="Kitchen/Trim", refit=True)
         actor.set_actor_scale3d(unreal.Vector(length / 100.0, 0.7, 0.8))   # 1 m piece; 0.7 = 30% thinner, 0.8 = 20% shorter (about 9 cm)
 
 # ---- 13. ceiling lights ----
@@ -775,9 +776,15 @@ with unreal.ScopedEditorTransaction("Ceiling lights"):
         if ref is None:
             log(f"no CeilingLight_{side}, skipped")
             continue
+        if disc is not None:
+            cur = disc.get_component_by_class(unreal.StaticMeshComponent).get_editor_property("static_mesh")
+            if cur is not None and cur.get_name().startswith("SM_CeilingLight"):
+                lights_done.append(side + " (kept)")
+                continue                                   # already a real fixture: leave it be
         loc = ref.get_actor_location()
         bottom = ceiling_z - fixture_h                     # canopy flush with the ceiling
-        fixture = place(f"CeilingLight_{side}_Fixture", "CeilingLight", loc.x, loc.y, bottom, 0.0, folder="RoomExtras")
+        fixture = place(f"CeilingLight_{side}_Fixture", "CeilingLight", loc.x, loc.y, bottom, 0.0, folder="RoomExtras",
+                        refit=True)
         fixture.set_actor_scale3d(unreal.Vector(1.0, 1.0, 1.0))
         comp = fixture.get_component_by_class(unreal.StaticMeshComponent)
         try:
