@@ -10,12 +10,149 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/WidgetComponent.h"
+#include "Components/VerticalBox.h"
 #include "fruit_fly_game.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+#include "UObject/UnrealType.h"
+#include "EngineUtils.h"
+#include "FlySpawner.h"
+#include "FlyGameHUDStyle.h"
+
+namespace
+{
+	/** calls a Blueprint function on a widget by name, passing Value as its first number input.
+	 *  lets C++ use Beth's updateRipeness / updateHunger / updateGeneration without her widget being C++ */
+	bool CallWidgetFunction(UUserWidget* Widget, FName FunctionName, double Value)
+	{
+		UFunction* Function = Widget ? Widget->FindFunction(FunctionName) : nullptr;
+		if (!Function)
+		{
+			return false;
+		}
+
+		// space for the function's inputs, set up empty
+		uint8* Params = static_cast<uint8*>(FMemory_Alloca(FMath::Max<int32>(Function->ParmsSize, 1)));
+		FMemory::Memzero(Params, Function->ParmsSize);
+		for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+		{
+			It->InitializeValue_InContainer(Params);
+		}
+
+		// put the value in the first number input (float, double or int)
+		for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+		{
+			if (FNumericProperty* Number = CastField<FNumericProperty>(*It))
+			{
+				void* Slot = Number->ContainerPtrToValuePtr<void>(Params);
+				if (Number->IsFloatingPoint())
+				{
+					Number->SetFloatingPointPropertyValue(Slot, Value);
+				}
+				else
+				{
+					Number->SetIntPropertyValue(Slot, static_cast<int64>(FMath::RoundToDouble(Value)));
+				}
+				break;
+			}
+		}
+
+		Widget->ProcessEvent(Function, Params);
+
+		for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+		{
+			It->DestroyValue_InContainer(Params);
+		}
+		return true;
+	}
+}
 
 void ACombatPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// show Beth's HUD
+	if (IsLocalPlayerController())
+	{
+		if (UClass* HUDClass = HUDWidgetClass.LoadSynchronous())
+		{
+			HUDWidget = CreateWidget<UUserWidget>(this, HUDClass);
+			if (HUDWidget)
+			{
+				FlyGameHUDStyle::Apply(HUDWidget);   // fruity-horror look on top of Beth's layout
+				Announcement = FlyGameHUDStyle::MakeAnnouncement(HUDWidget, MessageTitleSize, MessageSubtitleSize, MessageHeight);
+				HUDWidget->AddToPlayerScreen(1);
+			}
+		}
+		else
+		{
+			UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD widget not found: %s"), *HUDWidgetClass.ToString());
+		}
+	}
+}
+
+void ACombatPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	UpdateHUD();
+	UpdateAnnouncement(DeltaTime);
+}
+
+void ACombatPlayerController::UpdateHUD()
+{
+	if (!HUDWidget)
+	{
+		return;
+	}
+
+	// ripeness bar: starts full (RIPE, right end) and drains left toward SPOILED as the banana gets hurt.
+	// between dying and respawning there's no banana, so the last value stays up
+	if (const ACombatCharacter* Banana = Cast<ACombatCharacter>(GetPawn()))
+	{
+		const float Ripeness = Banana->GetHealthPercent();   // 1 = ripe, 0 = spoiled
+		if (!FMath::IsNearlyEqual(Ripeness, LastShownRipeness, 0.001f))
+		{
+			LastShownRipeness = Ripeness;
+			if (!CallWidgetFunction(HUDWidget, TEXT("updateRipeness"), Ripeness))
+			{
+				UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD has no updateRipeness function"));
+			}
+		}
+	}
+
+	// swarm hunger and generation come from the level's fly spawner
+	if (!FlySpawner.IsValid() && !bLookedForSpawner)
+	{
+		bLookedForSpawner = true;
+		TActorIterator<AFlySpawner> It(GetWorld());   // first spawner in the level
+		if (It)
+		{
+			FlySpawner = *It;
+
+			// its events become the big center messages
+			FlySpawner->OnGenerationStarted.AddUObject(this, &ACombatPlayerController::HandleGenerationStarted);
+			FlySpawner->OnEggsLaid.AddUObject(this, &ACombatPlayerController::HandleEggsLaid);
+			FlySpawner->OnAllGenerationsCleared.AddUObject(this, &ACombatPlayerController::HandleAllGenerationsCleared);
+		}
+	}
+	if (FlySpawner.IsValid())
+	{
+		// hunger bar shows how FULL the swarm is: each generation arrives starving (empty, left end),
+		// and every bite fills it right toward FULL
+		const float Fullness = 1.0f - FlySpawner->GetSwarmHunger();   // swarm hunger: 1 = starving, 0 = stuffed
+		if (!FMath::IsNearlyEqual(Fullness, LastShownHunger, 0.001f))
+		{
+			LastShownHunger = Fullness;
+			CallWidgetFunction(HUDWidget, TEXT("updateHunger"), Fullness);
+		}
+
+		const int32 Generation = FlySpawner->GetGeneration();
+		if (Generation != LastShownGeneration)
+		{
+			LastShownGeneration = Generation;
+			CallWidgetFunction(HUDWidget, TEXT("updateGeneration"), Generation);
+		}
+	}
 }
 
 void ACombatPlayerController::SetupInputComponent()
@@ -70,12 +207,32 @@ void ACombatPlayerController::OnPossess(APawn* InPawn)
 
 	// subscribe to the pawn's OnDestroyed delegate
 	InPawn->OnDestroyed.AddDynamic(this, &ACombatPlayerController::OnPawnDestroyed);
+
+	// no checkpoint yet: respawn where the banana first started (the kitchen has no checkpoints)
+	if (!bRespawnTransformSet)
+	{
+		SetRespawnTransform(InPawn->GetActorTransform());
+	}
+
+	// hide the template's floating life bar over the banana, the HUD's ripeness bar shows health now.
+	// hidden, not deleted: the character code crashes if that widget is missing.
+	// done from here so the player's own files stay untouched
+	TArray<UWidgetComponent*> Widgets;
+	InPawn->GetComponents<UWidgetComponent>(Widgets);
+	for (UWidgetComponent* Widget : Widgets)
+	{
+		if (Widget->GetFName() == TEXT("LifeBar"))
+		{
+			Widget->SetHiddenInGame(true);
+		}
+	}
 }
 
 void ACombatPlayerController::SetRespawnTransform(const FTransform& NewRespawn)
 {
 	// save the new respawn transform
 	RespawnTransform = NewRespawn;
+	bRespawnTransformSet = true;
 }
 
 void ACombatPlayerController::OnPawnDestroyed(AActor* DestroyedActor)
@@ -92,4 +249,66 @@ bool ACombatPlayerController::ShouldUseTouchControls() const
 {
 	// are we on a mobile platform? Should we force touch?
 	return SVirtualJoystick::ShouldDisplayTouchInterface() || bForceTouchControls;
+}
+
+void ACombatPlayerController::Announce(FlyGameHUDStyle::EAnnouncement Kind, const FString& Title, const FString& Subtitle, float Seconds)
+{
+	if (!Announcement)
+	{
+		return;
+	}
+
+	FlyGameHUDStyle::SetAnnouncement(Announcement, Kind, Title, Subtitle);
+	AnnouncementAge = 0.0f;
+	AnnouncementLength = FMath::Max(Seconds, 0.5f);
+	Announcement->SetRenderOpacity(0.0f);
+	Announcement->SetVisibility(ESlateVisibility::HitTestInvisible);   // shows, but never blocks clicks
+}
+
+void ACombatPlayerController::UpdateAnnouncement(float DeltaTime)
+{
+	if (!Announcement || AnnouncementLength <= 0.0f)
+	{
+		return;
+	}
+
+	AnnouncementAge += DeltaTime;
+	if (AnnouncementAge >= AnnouncementLength)
+	{
+		AnnouncementLength = 0.0f;
+		Announcement->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	// pops in over 0.2 s (starts a bit big and settles), fades out over the last 0.6 s
+	const float PopIn = FMath::Clamp(AnnouncementAge / 0.2f, 0.0f, 1.0f);
+	const float FadeOut = FMath::Clamp((AnnouncementLength - AnnouncementAge) / 0.6f, 0.0f, 1.0f);
+	Announcement->SetRenderOpacity(FMath::Min(PopIn, FadeOut));
+	const float Scale = FMath::Lerp(1.3f, 1.0f, PopIn);
+	Announcement->SetRenderScale(FVector2D(Scale, Scale));
+}
+
+void ACombatPlayerController::HandleGenerationStarted(int32 NewGeneration, int32 FlyCount)
+{
+	// nothing at the very start, the HUD already says generation 1
+	if (NewGeneration <= 1)
+	{
+		return;
+	}
+
+	const bool bFinal = FlySpawner.IsValid() && NewGeneration >= FlySpawner->GetNumGenerations();
+	const FString Title = bFinal ? FString(TEXT("FINAL GENERATION")) : FString::Printf(TEXT("GENERATION %d"), NewGeneration);
+	Announce(FlyGameHUDStyle::EAnnouncement::NewGeneration, Title,
+		FString::Printf(TEXT("%d STARVING FLIES"), FlyCount), MessageSeconds);
+}
+
+void ACombatPlayerController::HandleEggsLaid(int32 ExtraFlies)
+{
+	Announce(FlyGameHUDStyle::EAnnouncement::EggsLaid, TEXT("THEY LAID EGGS IN YOU!"),
+		FString::Printf(TEXT("+%d FLIES NEXT GENERATION"), ExtraFlies), MessageSeconds);
+}
+
+void ACombatPlayerController::HandleAllGenerationsCleared()
+{
+	Announce(FlyGameHUDStyle::EAnnouncement::Win, TEXT("YOU WIN"), TEXT("ALL GENERATIONS CLEARED"), MessageSeconds * 2.0f);
 }

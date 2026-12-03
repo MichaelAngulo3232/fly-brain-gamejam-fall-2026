@@ -337,4 +337,8 @@ public:
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+
+	/** health left, 1 = full, 0 = dead. the HUD turns this into ripeness */
+	UFUNCTION(BlueprintPure, Category="Damage")
+	float GetHealthPercent() const { return MaxHP > 0.0f ? FMath::Clamp(CurrentHP / MaxHP, 0.0f, 1.0f) : 0.0f; }
 };

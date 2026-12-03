@@ -41,7 +41,13 @@ private:
     float PendingForward = 0.f;
     float PendingClimb = 0.f;
     double LastEscapeTime = -1000.0;
+    double LastBiteTime = -1000.0;
+    float FallSpeed = 0.f;        // dead flies drop to the floor
     bool bIsDead = false;
+    bool bLanded = false;
+
+    /** dead: tumble down until it hits something, then lie there legs up */
+    void FallDead(float DeltaTime);
 
 protected:
     virtual void BeginPlay() override;
@@ -56,9 +62,9 @@ protected:
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Fly|Health")
     float Health = 0.f;
 
-    /** seconds before a dead fly disappears */
+    /** seconds before a dead fly disappears (it falls and lies there legs up until then) */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Health", meta = (ClampMin = "0.1", Units = "s"))
-    float RemoveAfterDeath = 1.5f;
+    float RemoveAfterDeath = 4.f;
 
     /** turn speed */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Movement", meta = (ClampMin = "0", Units = "deg/s"))
@@ -71,6 +77,36 @@ protected:
     /** escape cooldown */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Movement", meta = (ClampMin = "0", Units = "s"))
     float EscapeCooldown = 1.f;
+
+    /** damage per bite. the banana starts with Max HP on BP_CombatCharacter (5) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Bite", meta = (ClampMin = "0"))
+    float BiteDamage = 0.25f;
+
+    /** how close the fly has to get to the banana's body to bite */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Bite", meta = (ClampMin = "0", Units = "cm"))
+    float BiteReach = 30.f;
+
+    /** seconds before the same fly can bite again */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Bite", meta = (ClampMin = "0", Units = "s"))
+    float BiteCooldown = 2.f;
+
+    /** little shove on each bite. it also makes the banana hop, which ends the template's hit wobble */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Bite", meta = (ClampMin = "0", Units = "cm/s"))
+    float BiteKnockback = 200.f;
+
+    // ---- hunger ----
+
+    /** how hungry it is: 1 = starving, 0 = stuffed. every fly starts starving */
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Fly|Hunger")
+    float Hunger = 1.f;
+
+    /** each bite takes away this share of the hunger that's left (0.5 = half), so every bite fills it a bit less */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Hunger", meta = (ClampMin = "0", ClampMax = "1"))
+    float BiteFillsHunger = 0.5f;
+
+    /** how fast hunger comes back, per second (0.01 = from stuffed to starving in 100 seconds) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Hunger", meta = (ClampMin = "0"))
+    float HungerComesBack = 0.01f;
 
     /** show move arrow */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fly|Debug")
@@ -90,6 +126,10 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category = "Fly", meta = (DisplayName = "On Danger"))
     void BP_OnDanger(FVector DangerLocation, AActor* DangerSource);
 
+    /** bit something. good spot for a bite sound */
+    UFUNCTION(BlueprintImplementableEvent, Category = "Fly", meta = (DisplayName = "On Bite"))
+    void BP_OnBite(AActor* Victim, float Damage);
+
 public:
     AFlyBase();
 
@@ -108,6 +148,14 @@ public:
     /** is it dead */
     UFUNCTION(BlueprintPure, Category = "Fly")
     bool IsDead() const { return bIsDead; }
+
+    /** bites Victim if it's within Bite Reach and the cooldown is over. true if it bit */
+    UFUNCTION(BlueprintCallable, Category = "Fly|Bite")
+    bool TryBite(AActor* Victim);
+
+    /** 1 = starving, 0 = stuffed */
+    UFUNCTION(BlueprintPure, Category = "Fly|Hunger")
+    float GetHunger() const { return Hunger; }
 
     /** fires on death */
     UPROPERTY(BlueprintAssignable, Category = "Fly")

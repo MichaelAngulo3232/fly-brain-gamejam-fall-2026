@@ -32,8 +32,8 @@ private:
     /** decides where to go this frame, then steers there */
     void ScriptedPilot(float DeltaTime);
 
-    /** picks the next spot: usually near the banana, sometimes the banana itself */
-    void PickWaypoint();
+    /** picks the next spot: usually near the banana, sometimes the banana itself (unless bAllowDive is false) */
+    void PickWaypoint(bool bAllowDive = true);
 
     /** turns the target into Apply Move values */
     void SteerToward(const FVector& Target);

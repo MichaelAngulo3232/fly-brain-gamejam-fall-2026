@@ -21,7 +21,7 @@ public class fruit_fly_game : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "SlateCore", "AssetRegistry" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"fruit_fly_game",

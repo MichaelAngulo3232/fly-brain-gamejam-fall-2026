@@ -48,10 +48,16 @@ void AScriptedFly::ScriptedPilot(float DeltaTime)
     }
     else
     {
-        // a dive follows the banana as it moves
+        // a dive follows the banana as it moves, and bites when it gets there
         if (Mode == EScriptedFlyMode::Dive)
         {
             Waypoint = Banana->GetActorLocation();
+            if (TryBite(Banana.Get()))
+            {
+                PickWaypoint(false);   // got a bite in: back off and buzz around again
+                SteerToward(Waypoint);
+                return;
+            }
         }
 
         // new spot when time's up or when it got there
@@ -66,11 +72,12 @@ void AScriptedFly::ScriptedPilot(float DeltaTime)
     SteerToward(Waypoint);
 }
 
-void AScriptedFly::PickWaypoint()
+void AScriptedFly::PickWaypoint(bool bAllowDive)
 {
     const FVector BananaLocation = Banana->GetActorLocation();
 
-    if (FMath::FRand() < DiveChance)
+    // starving flies dive as often as Dive Chance says, full ones hardly ever
+    if (bAllowDive && FMath::FRand() < DiveChance * GetHunger())
     {
         // go straight for the banana
         Mode = EScriptedFlyMode::Dive;

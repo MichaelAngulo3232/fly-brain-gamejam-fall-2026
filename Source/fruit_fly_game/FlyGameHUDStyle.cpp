@@ -1,0 +1,291 @@
+// FlyGameHUDStyle.cpp
+
+#include "FlyGameHUDStyle.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/Texture2D.h"
+#include "fruit_fly_game.h"
+
+namespace
+{
+    const FName StyleFolder(TEXT("/Game/FlyGame/UI/Style"));
+
+    // colors from the mockup, as hex like Unreal's color picker
+    FLinearColor Hex(const TCHAR* Code) { return FLinearColor(FColor::FromHex(Code)); }
+
+    /** the Font asset made when the .ttf was imported (whatever it got named) */
+    UFont* FindFont()
+    {
+        IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+        TArray<FAssetData> Assets;
+        Registry.GetAssetsByPath(StyleFolder, Assets, true);
+        for (const FAssetData& Asset : Assets)
+        {
+            if (Asset.IsInstanceOf(UFont::StaticClass()))
+            {
+                return Cast<UFont>(Asset.GetAsset());
+            }
+        }
+        return nullptr;
+    }
+
+    UTexture2D* FindArt(const TCHAR* Name)
+    {
+        const FString Path = FString::Printf(TEXT("%s/%s.%s"), *StyleFolder.ToString(), Name, Name);
+        return LoadObject<UTexture2D>(nullptr, *Path);
+    }
+
+    /** Nosifer at the size Beth picked, with a dark outline so it reads on anything */
+    void StyleText(UTextBlock* Text, UFont* Font, const FLinearColor& Color, float Size = 0.f)
+    {
+        FSlateFontInfo Info(Font, Size > 0.f ? Size : Text->GetFont().Size);
+        Info.OutlineSettings.OutlineSize = 2;
+        Info.OutlineSettings.OutlineColor = Hex(TEXT("1C120C"));
+        Text->SetFont(Info);
+        Text->SetColorAndOpacity(FSlateColor(Color));
+    }
+
+    /** rounded bar: dark track with a dark outline, filled with the hand-drawn bar art */
+    void StyleBar(UProgressBar* Bar, UTexture2D* Art)
+    {
+        FProgressBarStyle Style = Bar->GetWidgetStyle();
+
+        Style.BackgroundImage = FSlateBrush();
+        Style.BackgroundImage.TintColor = FSlateColor(Hex(TEXT("3C2D23")));
+        Style.BackgroundImage.DrawAs = ESlateBrushDrawType::RoundedBox;
+        Style.BackgroundImage.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
+        Style.BackgroundImage.OutlineSettings.Color = FSlateColor(Hex(TEXT("1C120C")));
+        Style.BackgroundImage.OutlineSettings.Width = 3.f;
+
+        Style.FillImage = FSlateBrush();
+        Style.FillImage.SetResourceObject(Art);
+        Style.FillImage.ImageSize = FVector2D(static_cast<double>(Art->GetSizeX()), static_cast<double>(Art->GetSizeY()));
+        Style.FillImage.TintColor = FSlateColor(FLinearColor::White);
+        Style.FillImage.DrawAs = ESlateBrushDrawType::RoundedBox;
+        Style.FillImage.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
+        Style.FillImage.OutlineSettings.Width = 0.f;
+
+        Bar->SetWidgetStyle(Style);
+        Bar->SetFillColorAndOpacity(FLinearColor::White);   // white = the art's real colors
+    }
+
+    /** small labels inside the two ends of a bar, so they never bump into Beth's titles */
+    void AddEndLabels(UUserWidget* HUD, UProgressBar* Bar, UFont* Font, const TCHAR* Left, const TCHAR* Right)
+    {
+        UCanvasPanel* Canvas = Cast<UCanvasPanel>(Bar->GetParent());
+        UCanvasPanelSlot* BarSlot = Cast<UCanvasPanelSlot>(Bar->Slot);
+        if (!Canvas || !BarSlot)
+        {
+            return;
+        }
+        const FAnchors Anchors = BarSlot->GetAnchors();
+        if (Anchors.Minimum != Anchors.Maximum)
+        {
+            return;   // stretched bar, skip
+        }
+
+        const FVector2D Size = BarSlot->GetSize();
+        const FVector2D TopLeft = BarSlot->GetPosition() - BarSlot->GetAlignment() * Size;
+        const float LabelSize = FMath::Clamp(static_cast<float>(Size.Y) * 0.5f, 9.f, 16.f);
+        for (int32 Side = 0; Side < 2; ++Side)
+        {
+            UTextBlock* Label = HUD->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+            Label->SetText(FText::FromString(Side == 0 ? Left : Right));
+            StyleText(Label, Font, Hex(TEXT("F2EBD9")), LabelSize);
+
+            UCanvasPanelSlot* LabelSlot = Canvas->AddChildToCanvas(Label);
+            LabelSlot->SetAnchors(Anchors);
+            LabelSlot->SetAutoSize(true);
+            LabelSlot->SetZOrder(BarSlot->GetZOrder() + 1);
+            LabelSlot->SetAlignment(FVector2D(Side == 0 ? 0.0 : 1.0, 0.5));
+            LabelSlot->SetPosition(TopLeft + FVector2D(Side == 0 ? 10.0 : Size.X - 10.0, Size.Y * 0.5));
+        }
+    }
+}
+
+void FlyGameHUDStyle::Apply(UUserWidget* HUD)
+{
+    if (!HUD || !HUD->WidgetTree)
+    {
+        return;
+    }
+
+    UFont* Font = FindFont();
+    UTexture2D* RipenessArt = FindArt(TEXT("T_RipenessFill"));
+    UTexture2D* HungerArt = FindArt(TEXT("T_HungerFill"));
+    UProgressBar* RipenessBar = Cast<UProgressBar>(HUD->GetWidgetFromName(TEXT("PB_Ripeness")));
+    UProgressBar* HungerBar = Cast<UProgressBar>(HUD->GetWidgetFromName(TEXT("PB_Hunger")));
+
+    UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD style: font %s, ripeness art %s, hunger art %s, bars %s"),
+        Font ? TEXT("found") : TEXT("MISSING"), RipenessArt ? TEXT("found") : TEXT("MISSING"),
+        HungerArt ? TEXT("found") : TEXT("MISSING"), (RipenessBar && HungerBar) ? TEXT("found") : TEXT("MISSING"));
+
+    // kit not imported yet: leave Beth's HUD exactly as it is, and say what to do
+    if (!Font || !RipenessArt || !HungerArt)
+    {
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Orange,
+                TEXT("HUD kit not imported yet: run tools/import_hud_kit.py in the Cmd box, click Yes on the font"));
+        }
+        return;
+    }
+
+    if (RipenessBar)
+    {
+        StyleBar(RipenessBar, RipenessArt);
+    }
+    if (HungerBar)
+    {
+        StyleBar(HungerBar, HungerArt);
+    }
+
+    // Beth's texts keep her sizes and spots, they just get the new font and colors
+    TArray<UTextBlock*> Texts;
+    HUD->WidgetTree->ForEachWidget([&Texts](UWidget* Widget)
+    {
+        if (UTextBlock* Text = Cast<UTextBlock>(Widget))
+        {
+            Texts.Add(Text);
+        }
+    });
+
+    for (UTextBlock* Text : Texts)
+    {
+        const FString Words = Text->GetText().ToString().TrimStartAndEnd().ToUpper();
+        if (Text->GetFName() == TEXT("TXT_Generation"))
+        {
+            StyleText(Text, Font, Hex(TEXT("82BE3C")));   // the green number
+        }
+        else if (Words.Contains(TEXT("RIPENESS")))
+        {
+            StyleText(Text, Font, Hex(TEXT("F5CD3C")));
+        }
+        else if (Words.Contains(TEXT("HUNGER")))
+        {
+            Text->SetText(FText::FromString(TEXT("SWARM HUNGER")));   // it's the flies' hunger, not the banana's
+            StyleText(Text, Font, Hex(TEXT("D63E2C")));
+        }
+        else
+        {
+            StyleText(Text, Font, Hex(TEXT("E1DCCD")));    // GENERATION and anything else
+        }
+    }
+
+    if (RipenessBar)
+    {
+        AddEndLabels(HUD, RipenessBar, Font, TEXT("SPOILED"), TEXT("RIPE"));      // full bar = ripe, drains left
+    }
+    if (HungerBar)
+    {
+        AddEndLabels(HUD, HungerBar, Font, TEXT("STARVING"), TEXT("FULL"));      // empty bar = starving, fills right
+    }
+}
+
+UVerticalBox* FlyGameHUDStyle::MakeAnnouncement(UUserWidget* HUD, float TitleSize, float SubtitleSize, float HeightOnScreen)
+{
+    if (!HUD || !HUD->WidgetTree)
+    {
+        return nullptr;
+    }
+
+    // the full-screen canvas: WBP_HUD's top widget, or else the first canvas inside it
+    UCanvasPanel* Canvas = Cast<UCanvasPanel>(HUD->WidgetTree->RootWidget);
+    if (!Canvas)
+    {
+        HUD->WidgetTree->ForEachWidget([&Canvas](UWidget* Widget)
+        {
+            if (!Canvas)
+            {
+                Canvas = Cast<UCanvasPanel>(Widget);
+            }
+        });
+    }
+    if (!Canvas)
+    {
+        UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD messages: WBP_HUD has no Canvas Panel, so no center messages"));
+        return nullptr;
+    }
+
+    // a title and a smaller line under it, both centered, same lettering and outline as the rest of the HUD
+    UFont* Font = FindFont();
+    UVerticalBox* Box = HUD->WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+    const float Sizes[] = { TitleSize, SubtitleSize };
+    for (const float Size : Sizes)
+    {
+        UTextBlock* Text = HUD->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+        Text->SetJustification(ETextJustify::Center);
+        if (Font)
+        {
+            StyleText(Text, Font, Hex(TEXT("F2EBD9")), Size);
+        }
+        else
+        {
+            FSlateFontInfo Info = Text->GetFont();   // kit not imported: default font, right size
+            Info.Size = Size;
+            Text->SetFont(Info);
+        }
+        UVerticalBoxSlot* TextSlot = Box->AddChildToVerticalBox(Text);
+        TextSlot->SetHorizontalAlignment(HAlign_Center);
+    }
+
+    // middle of the screen, on top of everything, sized to the words
+    UCanvasPanelSlot* BoxSlot = Canvas->AddChildToCanvas(Box);
+    BoxSlot->SetAnchors(FAnchors(0.5f, HeightOnScreen));
+    BoxSlot->SetAlignment(FVector2D(0.5, 0.5));
+    BoxSlot->SetPosition(FVector2D::ZeroVector);
+    BoxSlot->SetAutoSize(true);
+    BoxSlot->SetZOrder(100);
+
+    Box->SetRenderTransformPivot(FVector2D(0.5, 0.5));   // pops from its center
+    Box->SetVisibility(ESlateVisibility::Collapsed);
+    return Box;
+}
+
+void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, const FString& Title, const FString& Subtitle)
+{
+    if (!Box || Box->GetChildrenCount() < 2)
+    {
+        return;
+    }
+    UTextBlock* TitleText = Cast<UTextBlock>(Box->GetChildAt(0));
+    UTextBlock* SubtitleText = Cast<UTextBlock>(Box->GetChildAt(1));
+    if (!TitleText || !SubtitleText)
+    {
+        return;
+    }
+
+    // same colors as the HUD: cream like GENERATION, red like SWARM HUNGER, yellow like RIPENESS, green like the number
+    FLinearColor TitleColor = Hex(TEXT("E1DCCD"));
+    FLinearColor SubtitleColor = Hex(TEXT("F2EBD9"));
+    switch (Kind)
+    {
+    case EAnnouncement::NewGeneration:
+        TitleColor = Hex(TEXT("E1DCCD"));
+        SubtitleColor = Hex(TEXT("D63E2C"));
+        break;
+    case EAnnouncement::EggsLaid:
+        TitleColor = Hex(TEXT("D63E2C"));
+        SubtitleColor = Hex(TEXT("F2EBD9"));
+        break;
+    case EAnnouncement::Win:
+        TitleColor = Hex(TEXT("F5CD3C"));
+        SubtitleColor = Hex(TEXT("82BE3C"));
+        break;
+    }
+
+    TitleText->SetText(FText::FromString(Title));
+    TitleText->SetColorAndOpacity(FSlateColor(TitleColor));
+    SubtitleText->SetText(FText::FromString(Subtitle));
+    SubtitleText->SetColorAndOpacity(FSlateColor(SubtitleColor));
+    SubtitleText->SetVisibility(Subtitle.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+}

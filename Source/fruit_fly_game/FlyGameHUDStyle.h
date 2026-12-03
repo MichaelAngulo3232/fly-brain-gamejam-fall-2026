@@ -1,0 +1,32 @@
+// FlyGameHUDStyle: gives Beth's WBP_HUD the fruity-horror look when the game starts: Nosifer font with outlines,
+// the banana-peel ripeness bar, the red hunger bar, and SPOILED / RIPE and STARVING / FULL inside the ends of the bars.
+// also builds the big center messages (new generation, eggs laid, you win) in the same lettering.
+// her widget asset isn't changed. the look is in SourceArt/UI/HUD_TargetLook.png.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UUserWidget;
+class UVerticalBox;
+
+namespace FlyGameHUDStyle
+{
+    /** which center message it is. each kind has its own colors */
+    enum class EAnnouncement : uint8
+    {
+        NewGeneration,
+        EggsLaid,
+        Win
+    };
+
+    /** restyles the HUD. needs the kit imported into Content/FlyGame/UI/Style (font + T_RipenessFill + T_HungerFill) */
+    void Apply(UUserWidget* HUD);
+
+    /** adds the big center message (a title with a smaller line under it) to the HUD, hidden for now.
+     *  HeightOnScreen: 0 = top of the screen, 1 = bottom. returns null if WBP_HUD has no Canvas Panel */
+    UVerticalBox* MakeAnnouncement(UUserWidget* HUD, float TitleSize, float SubtitleSize, float HeightOnScreen);
+
+    /** puts new words in the center message, in that kind's colors. an empty Subtitle hides the second line */
+    void SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, const FString& Title, const FString& Subtitle);
+}

@@ -55,8 +55,12 @@ void AFlyBase::Tick(float DeltaTime)
 
     if (bIsDead)
     {
+        FallDead(DeltaTime);
         return;
     }
+
+    // hunger slowly comes back
+    Hunger = FMath::Min(Hunger + HungerComesBack * DeltaTime, 1.f);
 
     // left is negative yaw in Unreal
     AddActorWorldRotation(FRotator(0.f, -PendingTurn * TurnRate * DeltaTime, 0.f));
@@ -97,6 +101,63 @@ void AFlyBase::Escape(FVector Direction)
     LastEscapeTime = Now;
 
     Movement->Velocity = Direction.GetSafeNormal() * EscapeSpeed;
+}
+
+bool AFlyBase::TryBite(AActor* Victim)
+{
+    if (bIsDead || !IsValid(Victim) || Victim == this)
+    {
+        return false;
+    }
+
+    // cooldown
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now - LastBiteTime < BiteCooldown)
+    {
+        return false;
+    }
+
+    // gap between the fly's hitbox and the victim's body (its capsule for the banana)
+    const FVector FlyLocation = GetActorLocation();
+    FVector PointOnVictim = Victim->GetActorLocation();
+    float Gap = static_cast<float>(FVector::Dist(FlyLocation, PointOnVictim));
+    if (const UPrimitiveComponent* VictimBody = Cast<UPrimitiveComponent>(Victim->GetRootComponent()))
+    {
+        FVector ClosestPoint;
+        const float ToBody = VictimBody->GetClosestPointOnCollision(FlyLocation, ClosestPoint);
+        if (ToBody >= 0.f)   // -1 means it couldn't tell, keep the center distance
+        {
+            Gap = ToBody;
+            PointOnVictim = ClosestPoint;
+        }
+    }
+    Gap -= Collision->GetScaledSphereRadius();
+    if (Gap > BiteReach)
+    {
+        return false;
+    }
+    LastBiteTime = Now;
+
+    // push the victim away from the fly and a little up
+    FVector Push = Victim->GetActorLocation() - FlyLocation;
+    Push.Z = 0.f;
+    Push = (Push.GetSafeNormal() + FVector::UpVector).GetSafeNormal() * BiteKnockback;
+
+    // the banana takes hits through the combat interface (same as enemy punches)
+    if (ICombatDamageable* Damageable = Cast<ICombatDamageable>(Victim))
+    {
+        Damageable->ApplyDamage(BiteDamage, this, PointOnVictim, Push);
+    }
+    else
+    {
+        Victim->TakeDamage(BiteDamage, FDamageEvent(), GetController(), this);
+    }
+
+    // eating fills it up, each bite a bit less than the last
+    Hunger *= 1.f - BiteFillsHunger;
+
+    BP_OnBite(Victim, BiteDamage);
+    return true;
 }
 
 float AFlyBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
@@ -155,12 +216,39 @@ void AFlyBase::HandleDeath()
     bIsDead = true;
     Health = 0.f;
 
-    SetActorTickEnabled(false);
+    // stop flying. keep ticking so it can fall, and only bump into the world (not the banana or other flies)
     Movement->StopMovementImmediately();
-    SetActorEnableCollision(false);
+    Movement->Deactivate();
+    Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Collision->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+    Collision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+    FallSpeed = 0.f;
+    bLanded = false;
     BP_OnDeath();
     OnFlyDied.Broadcast();
     SetLifeSpan(RemoveAfterDeath);
+}
+
+void AFlyBase::FallDead(float DeltaTime)
+{
+    if (bLanded)
+    {
+        return;
+    }
+
+    // gravity, and a spin on the way down
+    FallSpeed += 980.f * DeltaTime;
+    Body->AddLocalRotation(FRotator(0.f, 540.f * DeltaTime, 0.f));
+
+    FHitResult Hit;
+    AddActorWorldOffset(FVector(0.f, 0.f, -FallSpeed * DeltaTime), true, &Hit);
+    if (Hit.bBlockingHit)
+    {
+        // landed: flip over, legs up
+        bLanded = true;
+        Body->SetRelativeRotation(Body->GetRelativeRotation() + FRotator(0.f, 0.f, 180.f));
+    }
 }
 
 void AFlyBase::ApplyHealing(float Healing, AActor* Healer)
