@@ -1,2 +1,3 @@
 - Fruit fly model: "White Eyed Male Drosophila Melanogaster" by mlykouretzos (https://sketchfab.com/3d-models/white-eyed-male-drosophila-melanogaster-4d837b982bda4e31abf96d59d8eb525b), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified: cleaned up, recolored, wings rebuilt.
 - Fly brain neuron data: FlyWire Connectome, FAFB v783 (Dorkenwald et al., Nature 2024; Schlegel et al., Nature 2024), https://codex.flywire.ai, licensed CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Used for the game brains and the wall posters.
+- HUD font: Nosifer by Vernon Adams (Typomondo), licensed SIL Open Font License 1.1 (https://openfontlicense.org). License text in SourceArt/UI/Fonts/Nosifer_OFL.txt.
