@@ -10,6 +10,7 @@
 class UInputMappingContext;
 class ACombatCharacter;
 class UVerticalBox;
+class UWidget;
 
 /**
  *  Simple Player Controller for a third person combat game
@@ -23,7 +24,7 @@ class ACombatPlayerController : public APlayerController
 
 private:
 
-	/** the big center message (new generation, eggs laid, you win). built on the HUD at start, hidden until needed */
+	/** the big center message (eggs laid, you win). built on the HUD at start, hidden until needed */
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> Announcement;
 
@@ -38,9 +39,18 @@ private:
 	void UpdateAnnouncement(float DeltaTime);
 
 	/** the fly spawner's events, turned into center messages */
-	void HandleGenerationStarted(int32 NewGeneration, int32 FlyCount);
 	void HandleEggsLaid(int32 ExtraFlies);
 	void HandleAllGenerationsCleared();
+
+	/** GEN and the generation number in WBP_HUD. hidden, except for a few seconds when a generation spawns */
+	UPROPERTY()
+	TArray<TObjectPtr<UWidget>> GenerationWidgets;
+
+	/** how long GEN has been up (negative = not showing) */
+	float GenerationShownFor = -1.0f;
+
+	/** fades GEN in, holds it, fades it out */
+	void UpdateGenerationPopup(float DeltaTime);
 
 protected:
 
@@ -97,6 +107,10 @@ protected:
 	/** center messages: how far down the screen they sit (0 = top, 0.5 = middle, 1 = bottom) */
 	UPROPERTY(EditAnywhere, Category="HUD|Messages", meta=(ClampMin="0", ClampMax="1"))
 	float MessageHeight = 0.35f;
+
+	/** GEN popup: how long it stays up when a generation spawns, fade out included */
+	UPROPERTY(EditAnywhere, Category="HUD|Messages", meta=(ClampMin="1", Units="s"))
+	float GenerationShowSeconds = 5.0f;
 
 	/** last values sent to the HUD, so it only updates on change */
 	float LastShownRipeness = -1.0f;

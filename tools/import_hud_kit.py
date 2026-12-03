@@ -1,4 +1,4 @@
-# import_hud_kit.py: brings the HUD kit (Nosifer font + the 2 bar pictures) into Content/FlyGame/UI/Style,
+# import_hud_kit.py: brings the HUD kit (FlyHUD font + the 2 bar pictures) into Content/FlyGame/UI/Style,
 # where the game looks for them when it restyles Beth's HUD.
 # Run it in Unreal's Cmd box (bottom of the Output Log):
 #   py "/Users/miclo/Desktop/Git Projects/fruit_fly_game/tools/import_hud_kit.py"
@@ -18,14 +18,18 @@ def log(msg):
 
 project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 files = [
-    (project + "SourceArt/UI/Textures/T_RipenessFill.png", True),
-    (project + "SourceArt/UI/Textures/T_HungerFill.png", True),
-    (project + "SourceArt/UI/Fonts/Nosifer_Regular.ttf", False),   # not automated: Unreal asks to make the Font, say Yes
+    (project + "SourceArt/UI/Textures/T_RipenessFill.png", True, ""),
+    (project + "SourceArt/UI/Textures/T_HungerFill.png", True, ""),
+    # FlyHUD = Nosifer without the drips. asset keeps the old name so the HUD's Font stays the same.
+    # not automated: Unreal asks to make the Font, say Yes
+    (project + "SourceArt/UI/Fonts/FlyHUD_Regular.ttf", False, "Nosifer_Regular"),
 ]
 tasks = []
-for path, automated in files:
+for path, automated, name in files:
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", path)
+    if name:
+        task.set_editor_property("destination_name", name)
     task.set_editor_property("destination_path", STYLE)
     task.set_editor_property("automated", automated)
     task.set_editor_property("replace_existing", True)

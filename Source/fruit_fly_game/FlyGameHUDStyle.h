@@ -1,6 +1,6 @@
 // FlyGameHUDStyle: gives Beth's WBP_HUD the fruity-horror look when the game starts: Nosifer font with outlines,
 // the banana-peel ripeness bar, the red hunger bar, and SPOILED / RIPE and STARVING / FULL inside the ends of the bars.
-// also builds the big center messages (new generation, eggs laid, you win) in the same lettering.
+// also builds the big center messages (eggs laid, you win) in the same lettering, and renames GENERATION to GEN.
 // her widget asset isn't changed. the look is in SourceArt/UI/HUD_TargetLook.png.
 
 #pragma once
@@ -9,13 +9,13 @@
 
 class UUserWidget;
 class UVerticalBox;
+class UWidget;
 
 namespace FlyGameHUDStyle
 {
     /** which center message it is. each kind has its own colors */
     enum class EAnnouncement : uint8
     {
-        NewGeneration,
         EggsLaid,
         Win
     };
@@ -29,4 +29,8 @@ namespace FlyGameHUDStyle
 
     /** puts new words in the center message, in that kind's colors. an empty Subtitle hides the second line */
     void SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, const FString& Title, const FString& Subtitle);
+
+    /** the GEN title and the generation number (TXT_Generation) in WBP_HUD, so they can pop up and fade.
+     *  call it before MakeAnnouncement, the center messages have the word GENERATION in them too */
+    TArray<UWidget*> FindGenerationWidgets(UUserWidget* HUD);
 }

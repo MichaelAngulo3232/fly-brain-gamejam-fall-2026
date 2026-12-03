@@ -10,6 +10,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/Widget.h"
 #include "Components/WidgetComponent.h"
 #include "Components/VerticalBox.h"
 #include "fruit_fly_game.h"
@@ -80,6 +81,15 @@ void ACombatPlayerController::BeginPlay()
 			if (HUDWidget)
 			{
 				FlyGameHUDStyle::Apply(HUDWidget);   // fruity-horror look on top of Beth's layout
+
+				// GEN starts hidden, it pops up when the first generation spawns
+				for (UWidget* Widget : FlyGameHUDStyle::FindGenerationWidgets(HUDWidget))
+				{
+					Widget->SetRenderOpacity(0.0f);
+					GenerationWidgets.Add(Widget);
+				}
+				UE_LOG(Logfruit_fly_game, Log, TEXT("HUD: GEN popup has %d widgets (the GEN title + the number)"), GenerationWidgets.Num());
+
 				Announcement = FlyGameHUDStyle::MakeAnnouncement(HUDWidget, MessageTitleSize, MessageSubtitleSize, MessageHeight);
 				HUDWidget->AddToPlayerScreen(1);
 			}
@@ -96,6 +106,7 @@ void ACombatPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	UpdateHUD();
 	UpdateAnnouncement(DeltaTime);
+	UpdateGenerationPopup(DeltaTime);
 }
 
 void ACombatPlayerController::UpdateHUD()
@@ -130,7 +141,6 @@ void ACombatPlayerController::UpdateHUD()
 			FlySpawner = *It;
 
 			// its events become the big center messages
-			FlySpawner->OnGenerationStarted.AddUObject(this, &ACombatPlayerController::HandleGenerationStarted);
 			FlySpawner->OnEggsLaid.AddUObject(this, &ACombatPlayerController::HandleEggsLaid);
 			FlySpawner->OnAllGenerationsCleared.AddUObject(this, &ACombatPlayerController::HandleAllGenerationsCleared);
 		}
@@ -151,6 +161,10 @@ void ACombatPlayerController::UpdateHUD()
 		{
 			LastShownGeneration = Generation;
 			CallWidgetFunction(HUDWidget, TEXT("updateGeneration"), Generation);
+			if (Generation > 0)
+			{
+				GenerationShownFor = 0.0f;   // new generation just spawned: pop GEN up
+			}
 		}
 	}
 }
@@ -288,20 +302,6 @@ void ACombatPlayerController::UpdateAnnouncement(float DeltaTime)
 	Announcement->SetRenderScale(FVector2D(Scale, Scale));
 }
 
-void ACombatPlayerController::HandleGenerationStarted(int32 NewGeneration, int32 FlyCount)
-{
-	// nothing at the very start, the HUD already says generation 1
-	if (NewGeneration <= 1)
-	{
-		return;
-	}
-
-	const bool bFinal = FlySpawner.IsValid() && NewGeneration >= FlySpawner->GetNumGenerations();
-	const FString Title = bFinal ? FString(TEXT("FINAL GENERATION")) : FString::Printf(TEXT("GENERATION %d"), NewGeneration);
-	Announce(FlyGameHUDStyle::EAnnouncement::NewGeneration, Title,
-		FString::Printf(TEXT("%d STARVING FLIES"), FlyCount), MessageSeconds);
-}
-
 void ACombatPlayerController::HandleEggsLaid(int32 ExtraFlies)
 {
 	Announce(FlyGameHUDStyle::EAnnouncement::EggsLaid, TEXT("THEY LAID EGGS IN YOU!"),
@@ -311,4 +311,31 @@ void ACombatPlayerController::HandleEggsLaid(int32 ExtraFlies)
 void ACombatPlayerController::HandleAllGenerationsCleared()
 {
 	Announce(FlyGameHUDStyle::EAnnouncement::Win, TEXT("YOU WIN"), TEXT("ALL GENERATIONS CLEARED"), MessageSeconds * 2.0f);
+}
+
+void ACombatPlayerController::UpdateGenerationPopup(float DeltaTime)
+{
+	if (GenerationShownFor < 0.0f)
+	{
+		return;
+	}
+
+	GenerationShownFor += DeltaTime;
+
+	// fades in over 0.3 s, stays, fades out over the last second
+	const float FadeIn = FMath::Clamp(GenerationShownFor / 0.3f, 0.0f, 1.0f);
+	const float FadeOut = FMath::Clamp((GenerationShowSeconds - GenerationShownFor) / 1.0f, 0.0f, 1.0f);
+	const float Opacity = FMath::Min(FadeIn, FadeOut);
+	for (UWidget* Widget : GenerationWidgets)
+	{
+		if (Widget)
+		{
+			Widget->SetRenderOpacity(Opacity);
+		}
+	}
+
+	if (GenerationShownFor >= GenerationShowSeconds)
+	{
+		GenerationShownFor = -1.0f;   // done, stays hidden until the next generation
+	}
 }

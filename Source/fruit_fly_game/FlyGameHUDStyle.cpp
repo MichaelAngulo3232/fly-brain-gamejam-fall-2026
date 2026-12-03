@@ -177,7 +177,11 @@ void FlyGameHUDStyle::Apply(UUserWidget* HUD)
         }
         else
         {
-            StyleText(Text, Font, Hex(TEXT("E1DCCD")));    // GENERATION and anything else
+            if (Words == TEXT("GENERATION"))
+            {
+                Text->SetText(FText::FromString(TEXT("GEN")));   // shorter, fits a small corner spot
+            }
+            StyleText(Text, Font, Hex(TEXT("E1DCCD")));    // GEN and anything else
         }
     }
 
@@ -264,15 +268,11 @@ void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, con
         return;
     }
 
-    // same colors as the HUD: cream like GENERATION, red like SWARM HUNGER, yellow like RIPENESS, green like the number
+    // same colors as the HUD: red like SWARM HUNGER, cream like GEN, yellow like RIPENESS, green like the number
     FLinearColor TitleColor = Hex(TEXT("E1DCCD"));
     FLinearColor SubtitleColor = Hex(TEXT("F2EBD9"));
     switch (Kind)
     {
-    case EAnnouncement::NewGeneration:
-        TitleColor = Hex(TEXT("E1DCCD"));
-        SubtitleColor = Hex(TEXT("D63E2C"));
-        break;
     case EAnnouncement::EggsLaid:
         TitleColor = Hex(TEXT("D63E2C"));
         SubtitleColor = Hex(TEXT("F2EBD9"));
@@ -288,4 +288,25 @@ void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, con
     SubtitleText->SetText(FText::FromString(Subtitle));
     SubtitleText->SetColorAndOpacity(FSlateColor(SubtitleColor));
     SubtitleText->SetVisibility(Subtitle.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+}
+
+TArray<UWidget*> FlyGameHUDStyle::FindGenerationWidgets(UUserWidget* HUD)
+{
+    TArray<UWidget*> Found;
+    if (!HUD || !HUD->WidgetTree)
+    {
+        return Found;
+    }
+    HUD->WidgetTree->ForEachWidget([&Found](UWidget* Widget)
+    {
+        if (const UTextBlock* Text = Cast<UTextBlock>(Widget))
+        {
+            const FString Words = Text->GetText().ToString().TrimStartAndEnd().ToUpper();
+            if (Text->GetFName() == TEXT("TXT_Generation") || Words == TEXT("GEN") || Words == TEXT("GENERATION"))
+            {
+                Found.Add(Widget);
+            }
+        }
+    });
+    return Found;
 }
