@@ -87,7 +87,7 @@ void ASnifferFly::StartSniff()
         return;
     }
 
-    const float Distance = static_cast<float>(FVector::Dist(GetActorLocation(), Banana->GetActorLocation()));
+    const float Distance = static_cast<float>(FVector::Dist(GetActorLocation(), Banana_manual_fix->GetActorLocation()));
     const float Closeness = 1.f - FMath::Clamp(Distance / SmellRange, 0.f, 1.f);
     if (Closeness <= 0.f)
     {
