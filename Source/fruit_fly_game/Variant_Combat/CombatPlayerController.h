@@ -42,6 +42,7 @@ private:
 	/** the fly spawner's events, turned into center messages */
 	void HandleEggsLaid(int32 ExtraFlies);
 	void HandleAllGenerationsCleared();
+	void HandleBossArrived(class AFlyBase* Boss);
 
 	/** GEN and the generation number in WBP_HUD. hidden, except for a few seconds when a generation spawns */
 	UPROPERTY()
@@ -75,6 +76,14 @@ private:
 	TObjectPtr<class UTextBlock> BrainNeurons;
 
 	FString LastShownKind;
+	int32 LastShownAlive = -1;
+
+	/** the live layer on the brain picture: every neuron of a brain that runs nonstop (the boss), lighting up as it fires */
+	UPROPERTY()
+	TObjectPtr<class UImage> BrainLive;
+
+	UPROPERTY()
+	TObjectPtr<class UTexture2D> LastShownLivePicture;
 
 	/** the swarm kill counter's number (e.g. 5/10) */
 	UPROPERTY()
@@ -92,7 +101,7 @@ private:
 	FString LastShownMood;
 	float LastShownHitFlash = -1.0f;
 
-	/** picks which fly to show (the one you just swung at, else the one already shown, else the nearest)
+	/** picks which fly to show (the one you just swung at, else the boss, else the one already shown, else the nearest)
 	 *  and lights the brain picture with its activity */
 	void UpdateBrainView();
 

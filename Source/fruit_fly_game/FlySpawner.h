@@ -11,6 +11,7 @@
 DECLARE_MULTICAST_DELEGATE_TwoParams(FFlyGenerationStartedEvent, int32 /*NewGeneration*/, int32 /*FlyCount*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFlyEggsLaidEvent, int32 /*ExtraFliesNextGeneration*/);
 DECLARE_MULTICAST_DELEGATE(FFlyGenerationsClearedEvent);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFlyBossArrivedEvent, AFlyBase* /*Boss*/);
 
 /** sends flies in generations around itself. a generation that eats until it's full lays eggs, so the next one is bigger */
 UCLASS()
@@ -40,6 +41,9 @@ private:
 
     /** true while waiting to send the next generation */
     bool bWaitingForNext = false;
+
+    /** the boss, once it's out */
+    TWeakObjectPtr<AFlyBase> Boss;
 
     FTimerHandle NextGenerationTimer;
 
@@ -104,6 +108,16 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations", meta = (ClampMin = "0", Units = "s"))
     float TimeBetweenGenerations = 4.f;
 
+    // ---- boss ----
+
+    /** the final boss (BP_BossFly). empty = no boss */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Boss")
+    TSubclassOf<AFlyBase> BossFlyClass;
+
+    /** the generation the boss comes with (it joins that generation's flies). past the last one = the last one */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Boss", meta = (ClampMin = "1"))
+    int32 BossGeneration = 3;
+
     // ---- eggs ----
 
     /** when the swarm's hunger drops to this, it's full and lays eggs in the banana (0 to 1) */
@@ -141,6 +155,10 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category = "Spawner", meta = (DisplayName = "On All Generations Cleared"))
     void BP_OnAllGenerationsCleared();
 
+    /** the boss arrived */
+    UFUNCTION(BlueprintImplementableEvent, Category = "Spawner", meta = (DisplayName = "On Boss Arrived"))
+    void BP_OnBossArrived(AFlyBase* NewBoss);
+
 public:
     AFlySpawner();
 
@@ -148,6 +166,7 @@ public:
     FFlyGenerationStartedEvent OnGenerationStarted;
     FFlyEggsLaidEvent OnEggsLaid;
     FFlyGenerationsClearedEvent OnAllGenerationsCleared;
+    FFlyBossArrivedEvent OnBossArrived;
 
     virtual void Tick(float DeltaTime) override;
 
@@ -168,6 +187,13 @@ public:
 
     /** how many of the current generation are dead */
     int32 GetKilledThisGeneration() const { return FMath::Max(GenerationSize - AliveFlies.Num(), 0); }
+
+    /** sends the boss now (Boss Fly Class), as part of the current generation. for testing: console command Fly.SpawnBoss */
+    UFUNCTION(BlueprintCallable, Category = "Spawner|Boss")
+    AFlyBase* SpawnBossNow();
+
+    /** the boss, if it's out (alive or dead), else null */
+    AFlyBase* GetBoss() const { return Boss.Get(); }
 
     /** how many generations there are in total */
     UFUNCTION(BlueprintPure, Category = "Spawner")

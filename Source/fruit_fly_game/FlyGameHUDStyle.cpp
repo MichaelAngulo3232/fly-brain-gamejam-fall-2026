@@ -363,6 +363,10 @@ void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, con
         TitleColor = Hex(TEXT("F5CD3C"));
         SubtitleColor = Hex(TEXT("82BE3C"));
         break;
+    case EAnnouncement::Boss:
+        TitleColor = Hex(TEXT("FF3D5A"));    // the boss's eye color
+        SubtitleColor = Hex(TEXT("F2EBD9"));
+        break;
     }
 
     TitleText->SetText(FText::FromString(Title));
@@ -538,6 +542,42 @@ UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, floa
         MoodSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
     }
     return BrainView;
+}
+
+UImage* FlyGameHUDStyle::AddLiveBrainLayer(UUserWidget* BrainView)
+{
+    UOverlay* Layers = BrainView ? Cast<UOverlay>(BrainView->GetWidgetFromName(TEXT("BrainOverlay"))) : nullptr;
+    if (!Layers || !BrainView->WidgetTree)
+    {
+        return nullptr;
+    }
+
+    UImage* Live = BrainView->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("IMG_BrainLive"));
+    UOverlaySlot* LiveSlot = Layers->AddChildToOverlay(Live);   // on top of her layers
+
+    // same size and spot as her base picture, so every neuron's dot lands on its dim dot
+    const UImage* Base = Cast<UImage>(BrainView->GetWidgetFromName(TEXT("IMG_BrainBase")));
+    const UOverlaySlot* BaseSlot = Base ? Cast<UOverlaySlot>(Base->Slot) : nullptr;
+    if (BaseSlot)
+    {
+        LiveSlot->SetHorizontalAlignment(BaseSlot->GetHorizontalAlignment());
+        LiveSlot->SetVerticalAlignment(BaseSlot->GetVerticalAlignment());
+        LiveSlot->SetPadding(BaseSlot->GetPadding());
+    }
+    else
+    {
+        LiveSlot->SetHorizontalAlignment(HAlign_Fill);
+        LiveSlot->SetVerticalAlignment(VAlign_Fill);
+    }
+    FSlateBrush Brush;
+    Brush.ImageSize = FVector2D(640.0, 340.0);   // her art's size
+    if (Base)
+    {
+        Brush.ImageSize = Base->GetBrush().ImageSize;
+    }
+    Live->SetBrush(Brush);
+    Live->SetVisibility(ESlateVisibility::Collapsed);
+    return Live;
 }
 
 UTextBlock* FlyGameHUDStyle::MakeKillCounter(UUserWidget* HUD, float IconSize)

@@ -91,6 +91,12 @@ protected:
     /** the brain's chase neurons fired: lights the move picture, word CHASE! */
     void ShowChase();
 
+    /** hiding after a dodge right now */
+    bool IsFleeing() const { return Mode == EDodgerFlyMode::Flee; }
+
+    /** extra turn added to every steering move (-1 to 1, 1 = left). 0 here; the boss veers when one side of its brain is damaged */
+    virtual float GetTurnBias() const { return 0.f; }
+
     // ---- brain ----
 
     /** this fly's neurons. runs dodger.bin on the game thread, only while deciding about a swing */
@@ -212,13 +218,22 @@ public:
     // ---- brain picture: game effects (not brain activity) ----
 
     /** HIT! right after it gets hit, SPLAT once it's dead, otherwise empty */
-    FString GetGameWord() const;
+    virtual FString GetGameWord() const;
 
     /** what kind of fly, for the label on the brain picture */
     virtual FString GetKindName() const { return TEXT("DODGER"); }
 
+    /** the final boss (the brain picture shows it first) */
+    virtual bool IsBoss() const { return false; }
+
     /** how many neurons its brain has, for the label on the brain picture */
     int32 GetNeuronCount() const;
+
+    /** how many of them are still alive (only the boss's brain can be damaged) */
+    int32 GetAliveNeuronCount() const;
+
+    /** its live brain picture (every neuron, lighting up as it fires), only while the brain runs nonstop (the boss). else null */
+    class UTexture2D* GetLiveBrainPicture() const;
 
     /** game time of the last swing it had to decide about (-1000 = never) */
     double GetLastSwingTime() const { return LastSwingTime; }

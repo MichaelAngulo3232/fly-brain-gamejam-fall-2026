@@ -216,6 +216,16 @@ int32 ADodgerFly::GetNeuronCount() const
     return Brain ? Brain->GetNeuronCount() : 0;
 }
 
+int32 ADodgerFly::GetAliveNeuronCount() const
+{
+    return Brain ? Brain->GetAliveNeuronCount() : 0;
+}
+
+UTexture2D* ADodgerFly::GetLiveBrainPicture() const
+{
+    return Brain ? Brain->GetLivePicture() : nullptr;
+}
+
 FString ADodgerFly::GetGameWord() const
 {
     if (IsDead())
@@ -341,7 +351,7 @@ void ADodgerFly::SteerToward(const FVector& Target)
     // turn: how far left or right the target is. FlyBase: turn 1 = left = yaw going down
     const double DesiredYaw = ToTarget.Rotation().Yaw;
     const float YawError = static_cast<float>(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, DesiredYaw));
-    const float Turn = FMath::Clamp(-YawError / FullTurnAngle, -1.f, 1.f);
+    const float Turn = FMath::Clamp(-YawError / FullTurnAngle + GetTurnBias(), -1.f, 1.f);
 
     // forward: slow down when the target is behind, so it turns tight instead of looping wide
     const FVector FlatToTarget = FVector(ToTarget.X, ToTarget.Y, 0.f).GetSafeNormal();

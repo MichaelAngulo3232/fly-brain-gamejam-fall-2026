@@ -43,6 +43,26 @@ namespace
         TEXT("Fly.WhereAreTheFlies"),
         TEXT("Logs every live fly and draws a red line to it from the banana for 10 seconds."),
         FConsoleCommandWithWorldDelegate::CreateStatic(&SpawnerListFlies));
+
+    /** Fly.SpawnBoss: the first spawner sends its boss right now (for testing) */
+    void SpawnerSpawnBoss(UWorld* World)
+    {
+        TActorIterator<AFlySpawner> It(World);
+        if (!It)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Fly.SpawnBoss: no FlySpawner in this level"));
+            return;
+        }
+        if (It->SpawnBossNow())
+        {
+            UE_LOG(LogTemp, Display, TEXT("Fly.SpawnBoss: the boss is out"));
+        }
+    }
+
+    FAutoConsoleCommandWithWorld SpawnerSpawnBossCommand(
+        TEXT("Fly.SpawnBoss"),
+        TEXT("The level's FlySpawner sends its boss right now (it joins the current generation)."),
+        FConsoleCommandWithWorldDelegate::CreateStatic(&SpawnerSpawnBoss));
 }
 
 AFlySpawner::AFlySpawner()
@@ -107,6 +127,7 @@ void AFlySpawner::StartGenerations()
     GetWorldTimerManager().ClearTimer(NextGenerationTimer);
     Generation = 0;
     EggFlies = 0;
+    Boss.Reset();
     SetActorTickEnabled(true);
     StartNextGeneration();
 }
@@ -172,10 +193,43 @@ void AFlySpawner::StartNextGeneration()
     {
         AliveFlies.Add(TWeakObjectPtr<AFlyBase>(Fly));
     }
-    GenerationSize = AliveFlies.Num();
 
+    GenerationSize = AliveFlies.Num();
     BP_OnGenerationStarted(Generation, AliveFlies.Num());
     OnGenerationStarted.Broadcast(Generation, AliveFlies.Num());
+
+    // the boss joins its generation (it counts as one of the flies to kill)
+    if (BossFlyClass && Generation == FMath::Min(BossGeneration, NumGenerations))
+    {
+        SpawnBossNow();
+    }
+}
+
+AFlyBase* AFlySpawner::SpawnBossNow()
+{
+    if (!BossFlyClass)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("%s: set Boss Fly Class in its Details panel (Spawner|Boss)"), *GetName());
+        return nullptr;
+    }
+
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+    const FRotator Facing(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
+    AFlyBase* NewBoss = GetWorld()->SpawnActor<AFlyBase>(BossFlyClass, GetActorLocation(), Facing, Params);
+    if (!NewBoss)
+    {
+        return nullptr;
+    }
+    Boss = NewBoss;
+    if (Generation > 0)
+    {
+        AliveFlies.Add(TWeakObjectPtr<AFlyBase>(NewBoss));
+        GenerationSize = FMath::Max(GenerationSize, 0) + 1;
+    }
+    BP_OnBossArrived(NewBoss);
+    OnBossArrived.Broadcast(NewBoss);
+    return NewBoss;
 }
 
 float AFlySpawner::GetSwarmHunger() const

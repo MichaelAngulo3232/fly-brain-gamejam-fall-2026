@@ -23,6 +23,7 @@
 #include "Components/Border.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
 
 namespace
 {
@@ -132,6 +133,7 @@ void ACombatPlayerController::BeginPlay()
 				BrainFrame = Frame;
 				BrainKind = Kind;
 				BrainNeurons = Neurons;
+				BrainLive = FlyGameHUDStyle::AddLiveBrainLayer(BrainView);   // the boss's live neurons, on top of her picture
 
 				// swarm kill counter under the hunger bar
 				KillCounter = FlyGameHUDStyle::MakeKillCounter(HUDWidget, KillCounterSize);
@@ -196,6 +198,7 @@ void ACombatPlayerController::UpdateHUD()
 			// its events become the big center messages
 			FlySpawner->OnEggsLaid.AddUObject(this, &ACombatPlayerController::HandleEggsLaid);
 			FlySpawner->OnAllGenerationsCleared.AddUObject(this, &ACombatPlayerController::HandleAllGenerationsCleared);
+			FlySpawner->OnBossArrived.AddUObject(this, &ACombatPlayerController::HandleBossArrived);
 		}
 	}
 	if (FlySpawner.IsValid())
@@ -366,6 +369,15 @@ void ACombatPlayerController::HandleAllGenerationsCleared()
 	Announce(FlyGameHUDStyle::EAnnouncement::Win, TEXT("YOU WIN"), TEXT("ALL GENERATIONS CLEARED"), MessageSeconds * 2.0f);
 }
 
+void ACombatPlayerController::HandleBossArrived(AFlyBase* Boss)
+{
+	const ADodgerFly* BrainBoss = Cast<ADodgerFly>(Boss);
+	const int32 Neurons = BrainBoss ? BrainBoss->GetNeuronCount() : 0;
+	Announce(FlyGameHUDStyle::EAnnouncement::Boss, TEXT("THE BOSS IS HERE"),
+		Neurons > 0 ? FString::Printf(TEXT("A WHOLE FLY BRAIN: %s NEURONS"), *FText::AsNumber(Neurons).ToString()) : FString(),
+		MessageSeconds);
+}
+
 void ACombatPlayerController::UpdateGenerationPopup(float DeltaTime)
 {
 	if (GenerationShownFor < 0.0f)
@@ -414,6 +426,7 @@ void ACombatPlayerController::UpdateBrainView()
 	const APawn* Banana = GetPawn();
 	ADodgerFly* SwungAt = nullptr;
 	ADodgerFly* Nearest = nullptr;
+	ADodgerFly* Boss = nullptr;
 	double NearestDistance = TNumericLimits<double>::Max();
 	for (TActorIterator<ADodgerFly> It(GetWorld()); It; ++It)
 	{
@@ -421,6 +434,10 @@ void ACombatPlayerController::UpdateBrainView()
 		if (Fly->IsDead())
 		{
 			continue;
+		}
+		if (Fly->IsBoss())
+		{
+			Boss = Fly;
 		}
 		if (Now - Fly->GetLastSwingTime() < BrainViewSwingMemory && (!SwungAt || Fly->GetLastSwingTime() > SwungAt->GetLastSwingTime()))
 		{
@@ -440,11 +457,31 @@ void ACombatPlayerController::UpdateBrainView()
 	{
 		Shown = SwungAt;   // (a SPLAT stays up unless you swing at another fly after it died)
 	}
+	else if (Boss && (!Shown || !Shown->IsDead()))
+	{
+		Shown = Boss;      // while the boss is out, its brain is the one to watch
+	}
 	else if (!Shown)
 	{
 		Shown = Nearest;
 	}
 	BrainViewFly = Shown;
+
+	// ---- the boss's live picture: every neuron, lit when it fires, brain damage drawn as lesions ----
+	UTexture2D* LivePicture = Shown ? Shown->GetLiveBrainPicture() : nullptr;
+	if (BrainLive && LivePicture != LastShownLivePicture)
+	{
+		if (LivePicture)
+		{
+			BrainLive->SetBrushResourceObject(LivePicture);
+			BrainLive->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			BrainLive->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		LastShownLivePicture = LivePicture;
+	}
 
 	// ---- the brain picture: ONLY real spikes from that fly's brain (all dark if there's no dodger fly) ----
 	SetBrainLayer(BrainView, TEXT("DangerActivity"), TEXT("IMG_BrainDanger"), Shown ? Shown->GetDangerGlow() : 0.0f);
@@ -462,9 +499,10 @@ void ACombatPlayerController::UpdateBrainView()
 		LastShownHitFlash = HitFlash;
 	}
 
-	// ---- the specimen tag in the picture's corner: what kind of fly, and how many neurons its brain has ----
+	// ---- the specimen tag: what kind of fly, and how many neurons its brain has (alive / all, once it's brain damaged) ----
 	const FString Kind = Shown ? Shown->GetKindName() : FString();
-	if (Kind != LastShownKind)
+	const int32 Alive = Shown ? Shown->GetAliveNeuronCount() : 0;
+	if (Kind != LastShownKind || Alive != LastShownAlive)
 	{
 		const int32 NeuronCount = Shown ? Shown->GetNeuronCount() : 0;
 		if (BrainKind)
@@ -473,11 +511,19 @@ void ACombatPlayerController::UpdateBrainView()
 		}
 		if (BrainNeurons)
 		{
-			BrainNeurons->SetText(NeuronCount > 0
-				? FText::Format(FText::FromString(TEXT("{0} neurons")), FText::AsNumber(NeuronCount))
-				: FText::GetEmpty());
+			FText Count = FText::GetEmpty();
+			if (NeuronCount > 0 && Alive < NeuronCount)
+			{
+				Count = FText::Format(FText::FromString(TEXT("{0} / {1} neurons")), FText::AsNumber(Alive), FText::AsNumber(NeuronCount));
+			}
+			else if (NeuronCount > 0)
+			{
+				Count = FText::Format(FText::FromString(TEXT("{0} neurons")), FText::AsNumber(NeuronCount));
+			}
+			BrainNeurons->SetText(Count);
 		}
 		LastShownKind = Kind;
+		LastShownAlive = Alive;
 	}
 
 	// ---- the word under it: game events (HIT!, SPLAT) in red, otherwise what the brain is doing ----

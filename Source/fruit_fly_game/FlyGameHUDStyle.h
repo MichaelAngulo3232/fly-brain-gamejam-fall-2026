@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 
 class UBorder;
+class UImage;
 class UTextBlock;
 class UUserWidget;
 class UVerticalBox;
@@ -19,7 +20,8 @@ namespace FlyGameHUDStyle
     enum class EAnnouncement : uint8
     {
         EggsLaid,
-        Win
+        Win,
+        Boss
     };
 
     /** restyles the HUD. needs the kit imported into Content/FlyGame/UI/Style (font + T_RipenessFill + T_HungerFill) */
@@ -43,6 +45,10 @@ namespace FlyGameHUDStyle
      *  returns the brain picture (null if none) */
     UUserWidget* PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, float TagScale, UBorder*& OutFrame,
         UTextBlock*& OutKindLabel, UTextBlock*& OutNeuronsLabel);
+
+    /** a layer on top of Beth's brain picture, the same size and spot as her T_BrainBase, for a live picture of every
+     *  neuron (the boss's brain). hidden until there's a picture to show. null if her widget has no BrainOverlay */
+    UImage* AddLiveBrainLayer(UUserWidget* BrainView);
 
     /** the swarm kill counter: the squashed fly icon (T_FlyKill) and "0/0", just under the hunger bar.
      *  IconSize = icon height in pixels. returns the number text, to update */
