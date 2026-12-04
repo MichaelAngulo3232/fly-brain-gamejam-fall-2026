@@ -4,11 +4,14 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ProgressBar.h"
+#include "Components/ScaleBox.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -368,4 +371,96 @@ TArray<UWidget*> FlyGameHUDStyle::FindGenerationWidgets(UUserWidget* HUD)
         }
     });
     return Found;
+}
+
+UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, UBorder*& OutFrame)
+{
+    OutFrame = nullptr;
+    if (!HUD || !HUD->WidgetTree)
+    {
+        return nullptr;
+    }
+
+    // Beth's brain picture is its own widget (WBP_BrainView) placed in WBP_HUD
+    UUserWidget* BrainView = nullptr;
+    HUD->WidgetTree->ForEachWidget([&BrainView](UWidget* Widget)
+    {
+        UUserWidget* Inner = Cast<UUserWidget>(Widget);
+        if (!BrainView && Inner && Inner->GetClass()->GetName().StartsWith(TEXT("WBP_BrainView")))
+        {
+            BrainView = Inner;
+        }
+    });
+    UCanvasPanel* Root = Cast<UCanvasPanel>(HUD->GetRootWidget());
+    if (!BrainView || !Root)
+    {
+        return BrainView;   // nothing to move (or nowhere to put it): leave her layout alone
+    }
+
+    // the size she gave it, scaled. her art is 640 x 340, used if her spot sizes itself to the content
+    FVector2D Size(320.0, 170.0);
+    if (const UCanvasPanelSlot* OldSlot = Cast<UCanvasPanelSlot>(BrainView->Slot))
+    {
+        if (!OldSlot->GetAutoSize() && OldSlot->GetSize().X > 1.0 && OldSlot->GetSize().Y > 1.0)
+        {
+            Size = OldSlot->GetSize();
+        }
+    }
+    Size *= Scale;
+
+    UTextBlock* Mood = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("TXT_BrainMood")));
+    BrainView->RemoveFromParent();
+    if (Mood)
+    {
+        Mood->RemoveFromParent();
+    }
+
+    // top right corner: a column with the picture, and the mood word under it
+    UVerticalBox* Column = HUD->WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+    UCanvasPanelSlot* ColumnSlot = Root->AddChildToCanvas(Column);
+    ColumnSlot->SetAnchors(FAnchors(1.f, 0.f));
+    ColumnSlot->SetAlignment(FVector2D(1.0, 0.0));
+    ColumnSlot->SetPosition(FVector2D(-Margin, Margin));
+    ColumnSlot->SetAutoSize(true);
+
+    // the frame around the picture: a rounded box, see-through until the hit flash colors it.
+    // it sits behind and around the brain, so game effects never touch the brain picture itself
+    FSlateBrush FrameBrush;
+    FrameBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+    FrameBrush.TintColor = FSlateColor(FLinearColor::White);
+    FrameBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+    FrameBrush.OutlineSettings.CornerRadii = FVector4(10.0, 10.0, 10.0, 10.0);
+    FrameBrush.OutlineSettings.Width = 3.f;
+    FrameBrush.OutlineSettings.Color = FSlateColor(FLinearColor::White);
+    UBorder* Frame = HUD->WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+    Frame->SetBrush(FrameBrush);
+    Frame->SetBrushColor(FLinearColor::Transparent);
+    Frame->SetPadding(FMargin(6.f));
+    Frame->SetHorizontalAlignment(HAlign_Fill);
+    Frame->SetVerticalAlignment(VAlign_Fill);
+
+    // the picture: exactly Size, whatever size her images are inside (the scale box shrinks them to fit)
+    USizeBox* PictureSize = HUD->WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+    PictureSize->SetWidthOverride(static_cast<float>(Size.X));
+    PictureSize->SetHeightOverride(static_cast<float>(Size.Y));
+    UScaleBox* Fit = HUD->WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
+    Fit->SetStretch(EStretch::ScaleToFit);
+    Fit->AddChild(BrainView);
+    PictureSize->AddChild(Fit);
+    Frame->AddChild(PictureSize);
+    Column->AddChildToVerticalBox(Frame);
+    OutFrame = Frame;
+
+    if (Mood)
+    {
+        // the word shrinks with the picture
+        FSlateFontInfo MoodFont = Mood->GetFont();
+        MoodFont.Size = FMath::Max(MoodFont.Size * Scale, 8.f);
+        Mood->SetFont(MoodFont);
+
+        UVerticalBoxSlot* MoodSlot = Column->AddChildToVerticalBox(Mood);
+        MoodSlot->SetHorizontalAlignment(HAlign_Center);
+        MoodSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
+    }
+    return BrainView;
 }
