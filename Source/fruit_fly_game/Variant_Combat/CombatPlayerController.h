@@ -67,6 +67,24 @@ private:
 	/** the mood word's normal color (brain words). game words (HIT!, SPLAT) use Brain View Hit Color */
 	FSlateColor BrainWordColor;
 
+	/** the specimen tag in the brain picture's corner: DODGER / SNIFFER, and its neuron count */
+	UPROPERTY()
+	TObjectPtr<class UTextBlock> BrainKind;
+
+	UPROPERTY()
+	TObjectPtr<class UTextBlock> BrainNeurons;
+
+	FString LastShownKind;
+
+	/** the swarm kill counter's number (e.g. 5/10) */
+	UPROPERTY()
+	TObjectPtr<class UTextBlock> KillCounter;
+	int32 LastShownKills = -1;
+	int32 LastShownSwarm = -1;
+
+	/** shows how many of this generation are dead */
+	void UpdateKillCounter();
+
 	/** the dodger fly whose brain the picture is showing */
 	TWeakObjectPtr<class ADodgerFly> BrainViewFly;
 
@@ -138,9 +156,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category="HUD|Messages", meta=(ClampMin="1", Units="s"))
 	float GenerationShowSeconds = 5.0f;
 
+	/** kill counter: height of the squashed fly icon (the number is sized to match) */
+	UPROPERTY(EditAnywhere, Category="HUD|Kill Counter", meta=(ClampMin="8"))
+	float KillCounterSize = 30.0f;
+
 	/** brain picture and the word under it: size compared to how Beth made them (1 = her size) */
 	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0.2", ClampMax="2"))
-	float BrainViewScale = 0.6f;
+	float BrainViewScale = 0.45f;
+
+	/** brain picture: size of the specimen tag (DODGER / SNIFFER top left, neuron count bottom center). 1 = normal.
+	 *  1.2 is the biggest that stays clear of the brain */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0.3", ClampMax="1.2"))
+	float BrainTagSize = 1.0f;
 
 	/** brain picture: gap from the top and right edges of the screen */
 	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0"))

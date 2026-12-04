@@ -126,8 +126,15 @@ void ACombatPlayerController::BeginPlay()
 
 				// Beth's brain picture: top right, a bit smaller, mood word under it
 				UBorder* Frame = nullptr;
-				BrainView = FlyGameHUDStyle::PlaceBrainView(HUDWidget, BrainViewScale, BrainViewMargin, Frame);
+				UTextBlock* Kind = nullptr;
+				UTextBlock* Neurons = nullptr;
+				BrainView = FlyGameHUDStyle::PlaceBrainView(HUDWidget, BrainViewScale, BrainViewMargin, BrainTagSize, Frame, Kind, Neurons);
 				BrainFrame = Frame;
+				BrainKind = Kind;
+				BrainNeurons = Neurons;
+
+				// swarm kill counter under the hunger bar
+				KillCounter = FlyGameHUDStyle::MakeKillCounter(HUDWidget, KillCounterSize);
 				BrainMood = Cast<UTextBlock>(HUDWidget->GetWidgetFromName(TEXT("TXT_BrainMood")));
 				if (BrainMood)
 				{
@@ -152,6 +159,7 @@ void ACombatPlayerController::PlayerTick(float DeltaTime)
 	UpdateAnnouncement(DeltaTime);
 	UpdateGenerationPopup(DeltaTime);
 	UpdateBrainView();
+	UpdateKillCounter();
 }
 
 void ACombatPlayerController::UpdateHUD()
@@ -441,7 +449,7 @@ void ACombatPlayerController::UpdateBrainView()
 	// ---- the brain picture: ONLY real spikes from that fly's brain (all dark if there's no dodger fly) ----
 	SetBrainLayer(BrainView, TEXT("DangerActivity"), TEXT("IMG_BrainDanger"), Shown ? Shown->GetDangerGlow() : 0.0f);
 	SetBrainLayer(BrainView, TEXT("MoveActivity"), TEXT("IMG_BrainMove"), Shown ? Shown->GetMoveGlow() : 0.0f);
-	SetBrainLayer(BrainView, TEXT("SmellActivity"), TEXT("IMG_BrainSmell"), 0.0f);   // the dodger brain has no smell neurons
+	SetBrainLayer(BrainView, TEXT("SmellActivity"), TEXT("IMG_BrainSmell"), Shown ? Shown->GetSmellGlow() : 0.0f);   // sniffers only, dodgers have no smell neurons
 
 	// ---- game effects, kept off the brain: the frame around it flashes and pops when the fly gets hit ----
 	const float HitFlash = Shown ? Shown->GetHitFlash() : 0.0f;
@@ -454,6 +462,24 @@ void ACombatPlayerController::UpdateBrainView()
 		LastShownHitFlash = HitFlash;
 	}
 
+	// ---- the specimen tag in the picture's corner: what kind of fly, and how many neurons its brain has ----
+	const FString Kind = Shown ? Shown->GetKindName() : FString();
+	if (Kind != LastShownKind)
+	{
+		const int32 NeuronCount = Shown ? Shown->GetNeuronCount() : 0;
+		if (BrainKind)
+		{
+			BrainKind->SetText(FText::FromString(Kind));
+		}
+		if (BrainNeurons)
+		{
+			BrainNeurons->SetText(NeuronCount > 0
+				? FText::Format(FText::FromString(TEXT("{0} neurons")), FText::AsNumber(NeuronCount))
+				: FText::GetEmpty());
+		}
+		LastShownKind = Kind;
+	}
+
 	// ---- the word under it: game events (HIT!, SPLAT) in red, otherwise what the brain is doing ----
 	const FString GameWord = Shown ? Shown->GetGameWord() : FString();
 	const FString Word = !GameWord.IsEmpty() ? GameWord : (Shown ? Shown->GetBrainWord() : FString());
@@ -462,5 +488,21 @@ void ACombatPlayerController::UpdateBrainView()
 		BrainMood->SetText(FText::FromString(Word));
 		BrainMood->SetColorAndOpacity(GameWord.IsEmpty() ? BrainWordColor : FSlateColor(BrainViewHitColor));
 		LastShownMood = Word;
+	}
+}
+
+void ACombatPlayerController::UpdateKillCounter()
+{
+	if (!KillCounter || !FlySpawner.IsValid())
+	{
+		return;
+	}
+	const int32 Swarm = FlySpawner->GetGenerationSize();
+	const int32 Kills = FlySpawner->GetKilledThisGeneration();
+	if (Kills != LastShownKills || Swarm != LastShownSwarm)
+	{
+		KillCounter->SetText(FText::FromString(FString::Printf(TEXT("%d/%d"), Kills, Swarm)));
+		LastShownKills = Kills;
+		LastShownSwarm = Swarm;
 	}
 }

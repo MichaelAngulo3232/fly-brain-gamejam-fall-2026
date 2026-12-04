@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 
 class UBorder;
+class UTextBlock;
 class UUserWidget;
 class UVerticalBox;
 class UWidget;
@@ -37,6 +38,13 @@ namespace FlyGameHUDStyle
 
     /** moves Beth's brain picture (WBP_BrainView) and its mood line (TXT_BrainMood) to the top right corner,
      *  Scale times the size she made it (the mood word too), Margin from the edges, inside a frame (OutFrame) that's invisible
-     *  until something lights it (the hit flash). returns the brain picture (null if the HUD has none) */
-    UUserWidget* PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, UBorder*& OutFrame);
+     *  until something lights it (the hit flash). a small specimen tag sits in the picture's empty spots:
+     *  the fly's kind top left (OutKindLabel), its neuron count bottom center (OutNeuronsLabel), TagScale times the normal size.
+     *  returns the brain picture (null if none) */
+    UUserWidget* PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, float TagScale, UBorder*& OutFrame,
+        UTextBlock*& OutKindLabel, UTextBlock*& OutNeuronsLabel);
+
+    /** the swarm kill counter: the squashed fly icon (T_FlyKill) and "0/0", just under the hunger bar.
+     *  IconSize = icon height in pixels. returns the number text, to update */
+    UTextBlock* MakeKillCounter(UUserWidget* HUD, float IconSize);
 }

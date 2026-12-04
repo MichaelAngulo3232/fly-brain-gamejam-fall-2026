@@ -32,6 +32,9 @@ private:
     /** extra flies the next generation gets from eggs */
     int32 EggFlies = 0;
 
+    /** how many flies this generation started with (for the kill counter) */
+    int32 GenerationSize = 0;
+
     /** true once this generation ate until it was full */
     bool bEggsLaidThisGeneration = false;
 
@@ -39,6 +42,20 @@ private:
     bool bWaitingForNext = false;
 
     FTimerHandle NextGenerationTimer;
+
+    /** lost-fly check: where each fly was last check, and for how long it's been still / far from the banana */
+    struct FFlyWatch
+    {
+        FVector LastLocation = FVector::ZeroVector;
+        float StillSeconds = 0.f;
+        float FarSeconds = 0.f;
+    };
+    TMap<TWeakObjectPtr<AFlyBase>, FFlyWatch> FlyWatch;
+    float LostCheckTimer = 0.f;
+
+    /** puts flies that got lost (stuck inside furniture, or out of the room) back near the spawner,
+     *  so a generation can always be finished. CheckSeconds = time since the last check */
+    void RescueLostFlies(float CheckSeconds);
 
     /** spawns HowMany flies around the spawner */
     TArray<AFlyBase*> SpawnBatch(int32 HowMany);
@@ -52,6 +69,14 @@ protected:
     /** which fly to spawn. pick a child blueprint, e.g. BP_ScriptedFly */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner")
     TSubclassOf<AFlyBase> FlyClass;
+
+    /** optional second kind of fly mixed into every batch (e.g. BP_SnifferFly). empty = only Fly Class */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner")
+    TSubclassOf<AFlyBase> OtherFlyClass;
+
+    /** how much of each batch is Other Fly Class (0.3 = about 3 in 10) */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner", meta = (ClampMin = "0", ClampMax = "1"))
+    float OtherFlyShare = 0.3f;
 
     /** how many flies in generation 1 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner", meta = (ClampMin = "0"))
@@ -89,6 +114,19 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Eggs", meta = (ClampMin = "0"))
     int32 FliesFromEggs = 5;
 
+    // ---- lost flies ----
+
+    /** a fly that hasn't moved for this long is stuck (e.g. spawned inside furniture) and gets put back near the spawner */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Lost Flies", meta = (ClampMin = "1", Units = "s"))
+    float StuckSeconds = 8.f;
+
+    /** a fly farther than Lost Distance from the banana for Lost Seconds is lost (e.g. out of the room) and gets put back */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Lost Flies", meta = (ClampMin = "100", Units = "cm"))
+    float LostDistance = 1500.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Lost Flies", meta = (ClampMin = "1", Units = "s"))
+    float LostSeconds = 8.f;
+
     // ---- blueprint events (for sounds and UI) ----
 
     /** a new generation arrived */
@@ -124,6 +162,12 @@ public:
     /** generation on the field now (0 before the first one) */
     UFUNCTION(BlueprintPure, Category = "Spawner")
     int32 GetGeneration() const { return Generation; }
+
+    /** how many flies the current generation started with */
+    int32 GetGenerationSize() const { return GenerationSize; }
+
+    /** how many of the current generation are dead */
+    int32 GetKilledThisGeneration() const { return FMath::Max(GenerationSize - AliveFlies.Num(), 0); }
 
     /** how many generations there are in total */
     UFUNCTION(BlueprintPure, Category = "Spawner")
