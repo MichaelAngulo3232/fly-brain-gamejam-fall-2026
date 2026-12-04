@@ -942,11 +942,11 @@
    "name": "FlySpawn_Gen1_KitchenWindow",
    "generation": 1,
    "at": [
-    -2400,
-    -800,
+    -2650,
+    -700,
     900
    ],
-   "radius": 300,
+   "radius": 250,
    "door": null
   },
   {
@@ -954,10 +954,10 @@
    "generation": 2,
    "at": [
     5500,
-    -3800,
-    700
+    -4150,
+    900
    ],
-   "radius": 300,
+   "radius": 250,
    "door": "LivingRoomDoor"
   },
   {

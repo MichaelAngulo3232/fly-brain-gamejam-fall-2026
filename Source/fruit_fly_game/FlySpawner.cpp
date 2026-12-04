@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -73,6 +74,29 @@ AFlySpawner::AFlySpawner()
 
     Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     RootComponent = Root;
+
+    // the team's sniffer and dodger (hard references, so a packaged game always has them)
+    static ConstructorHelpers::FClassFinder<AFlyBase> SnifferBlueprint(TEXT("/Game/FlyGame/Flies/BP_SnifferFly"));
+    static ConstructorHelpers::FClassFinder<AFlyBase> DodgerBlueprint(TEXT("/Game/FlyGame/Flies/BP_DodgerFly"));
+    if (SnifferBlueprint.Succeeded())
+    {
+        SnifferClass = SnifferBlueprint.Class;
+    }
+    if (DodgerBlueprint.Succeeded())
+    {
+        DodgerClass = DodgerBlueprint.Class;
+    }
+
+    // the lineup (see Generation Plans in the header for why)
+    FFlyGenerationPlan Kitchen;
+    Kitchen.Sniffers = 6;
+    FFlyGenerationPlan LivingRoom;
+    LivingRoom.Sniffers = 4;
+    LivingRoom.Dodgers = 6;
+    FFlyGenerationPlan Pantry;
+    Pantry.Sniffers = 3;
+    Pantry.Dodgers = 3;
+    GenerationPlans = { Kitchen, LivingRoom, Pantry };
 }
 
 void AFlySpawner::BeginPlay()
@@ -214,7 +238,7 @@ void AFlySpawner::StartNextGeneration()
         return;
     }
 
-    if (!FlyClass)
+    if (!FlyClass && !(GenerationPlans.Num() > 0 && (SnifferClass || DodgerClass)))
     {
         UE_LOG(LogTemp, Warning, TEXT("%s: set Fly Class in its Details panel"), *GetName());
         SetActorTickEnabled(false);
@@ -234,12 +258,23 @@ void AFlySpawner::StartNextGeneration()
     GenerationPoint = Point;
 
     ++Generation;
-    const int32 HowMany = Count + ExtraFliesPerGeneration * (Generation - 1) + EggFlies;
+    TArray<AFlyBase*> NewFlies;
+    if (GenerationPlans.Num() > 0)
+    {
+        // this generation's lineup (past the end of the list: the last one). egg hatchlings are sniffers
+        const FFlyGenerationPlan& Plan = GenerationPlans[FMath::Min(Generation, GenerationPlans.Num()) - 1];
+        NewFlies = SpawnBatch(Plan.Sniffers + EggFlies, GetSnifferClass());
+        NewFlies.Append(SpawnBatch(Plan.Dodgers, GetDodgerClass()));
+    }
+    else
+    {
+        NewFlies = SpawnBatch(Count + ExtraFliesPerGeneration * (Generation - 1) + EggFlies);
+    }
     EggFlies = 0;
     bEggsLaidThisGeneration = false;
 
     AliveFlies.Reset();
-    for (AFlyBase* Fly : SpawnBatch(HowMany))
+    for (AFlyBase* Fly : NewFlies)
     {
         AliveFlies.Add(TWeakObjectPtr<AFlyBase>(Fly));
     }
@@ -366,11 +401,29 @@ TArray<AFlyBase*> AFlySpawner::SpawnFlies()
     return SpawnBatch(Count);
 }
 
-TArray<AFlyBase*> AFlySpawner::SpawnBatch(int32 HowMany)
+TSubclassOf<AFlyBase> AFlySpawner::GetSnifferClass() const
+{
+    return SnifferClass ? SnifferClass : FlyClass;
+}
+
+TSubclassOf<AFlyBase> AFlySpawner::GetDodgerClass() const
+{
+    if (DodgerClass)
+    {
+        return DodgerClass;
+    }
+    return OtherFlyClass ? OtherFlyClass : FlyClass;
+}
+
+TArray<AFlyBase*> AFlySpawner::SpawnBatch(int32 HowMany, TSubclassOf<AFlyBase> OnlyKind)
 {
     TArray<AFlyBase*> Spawned;
+    if (HowMany <= 0)
+    {
+        return Spawned;
+    }
 
-    if (!FlyClass)
+    if (!OnlyKind && !FlyClass)
     {
         UE_LOG(LogTemp, Warning, TEXT("%s: set Fly Class in its Details panel"), *GetName());
         return Spawned;
@@ -392,8 +445,12 @@ TArray<AFlyBase*> AFlySpawner::SpawnBatch(int32 HowMany)
         }
         const FRotator Rotation(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
 
-        // some of the batch can be the other kind of fly
-        const TSubclassOf<AFlyBase> Kind = (OtherFlyClass && FMath::FRand() < OtherFlyShare) ? OtherFlyClass : FlyClass;
+        // one kind, or some of the batch can be the other kind of fly
+        TSubclassOf<AFlyBase> Kind = OnlyKind;
+        if (!Kind)
+        {
+            Kind = (OtherFlyClass && FMath::FRand() < OtherFlyShare) ? OtherFlyClass : FlyClass;
+        }
 
         if (AFlyBase* Fly = GetWorld()->SpawnActor<AFlyBase>(Kind, Location, Rotation, Params))
         {

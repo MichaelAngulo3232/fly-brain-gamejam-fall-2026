@@ -15,6 +15,21 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFlyBossArrivedEvent, AFlyBase* /*Boss*/);
 
 class AFlySpawnPoint;
 
+/** which flies one generation brings (the boss comes on top, see Boss Generation) */
+USTRUCT(BlueprintType)
+struct FFlyGenerationPlan
+{
+    GENERATED_BODY()
+
+    /** sniffers (Sniffer Class): smell the banana and dive at it, bad at seeing swings coming. easy to hit, pushy */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generation", meta = (ClampMin = "0"))
+    int32 Sniffers = 0;
+
+    /** dodgers (Dodger Class): see swings coming and get out of the way. harder to hit */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generation", meta = (ClampMin = "0"))
+    int32 Dodgers = 0;
+};
+
 /** sends flies in generations around itself. a generation that eats until it's full lays eggs, so the next one is bigger */
 UCLASS()
 class FRUIT_FLY_GAME_API AFlySpawner : public AActor
@@ -81,8 +96,12 @@ private:
      *  so a generation can always be finished. CheckSeconds = time since the last check */
     void RescueLostFlies(float CheckSeconds);
 
-    /** spawns HowMany flies around the spawner */
-    TArray<AFlyBase*> SpawnBatch(int32 HowMany);
+    /** spawns HowMany flies around the spawner: all of OnlyKind, or (null) Fly Class mixed with Other Fly Class */
+    TArray<AFlyBase*> SpawnBatch(int32 HowMany, TSubclassOf<AFlyBase> OnlyKind = nullptr);
+
+    /** the sniffer / dodger to spawn: Sniffer Class / Dodger Class, or Fly Class / Other Fly Class if they're empty */
+    TSubclassOf<AFlyBase> GetSnifferClass() const;
+    TSubclassOf<AFlyBase> GetDodgerClass() const;
 
     /** sends the next generation, or calls it won if that was the last one */
     void StartNextGeneration();
@@ -102,7 +121,7 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner", meta = (ClampMin = "0", ClampMax = "1"))
     float OtherFlyShare = 0.3f;
 
-    /** how many flies in generation 1 */
+    /** how many flies in generation 1 (only used when Generation Plans is empty) */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner", meta = (ClampMin = "0"))
     int32 Count = 10;
 
@@ -124,7 +143,23 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations", meta = (ClampMin = "1"))
     int32 NumGenerations = 3;
 
-    /** each generation brings this many more flies than the one before */
+    /** which flies each generation brings: the first entry is generation 1, and so on (past the end: the last entry).
+     *  1 kitchen: 6 sniffers. easy to hit, they come right at you: learn to swing, quick first kills
+     *  2 living room: 4 sniffers + 6 dodgers. the new trick: these see you swing. the sniffers keep the pressure on
+     *  3 pantry: 3 sniffers + 3 dodgers, plus the boss. few enough that the boss is the fight
+     *  empty = the old way (Count, Extra Flies Per Generation, Other Fly Share) */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations")
+    TArray<FFlyGenerationPlan> GenerationPlans;
+
+    /** the sniffer for Generation Plans (and egg hatchlings). empty = Fly Class */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations")
+    TSubclassOf<AFlyBase> SnifferClass;
+
+    /** the dodger for Generation Plans. empty = Other Fly Class, or Fly Class */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations")
+    TSubclassOf<AFlyBase> DodgerClass;
+
+    /** each generation brings this many more flies than the one before (only used when Generation Plans is empty) */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations", meta = (ClampMin = "0"))
     int32 ExtraFliesPerGeneration = 3;
 
@@ -148,9 +183,9 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Eggs", meta = (ClampMin = "0", ClampMax = "1"))
     float FullHunger = 0.5f;
 
-    /** extra flies the next generation gets when this one laid eggs */
+    /** extra flies (sniffers: hungry hatchlings) the next generation gets when this one laid eggs */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Eggs", meta = (ClampMin = "0"))
-    int32 FliesFromEggs = 5;
+    int32 FliesFromEggs = 4;
 
     // ---- lost flies ----
 
