@@ -1,5 +1,5 @@
-// FlyMainMenu: bare-bones title screen. The game name, START and QUIT, in the HUD's lettering.
-// Built in code, so there's no widget asset to set up. Shown by AFlyMenuPlayerController.
+// FlyMainMenu: the title screen. The menu art (T_MainMenuBackground) behind the game name, START and QUIT,
+// in the HUD's lettering. Built in code, so there's no widget asset to set up. Shown by AFlyMenuPlayerController.
 
 #pragma once
 
