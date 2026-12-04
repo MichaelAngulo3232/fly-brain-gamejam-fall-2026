@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Styling/SlateColor.h"
 #include "FlyGameHUDStyle.h"
 #include "CombatPlayerController.generated.h"
 
@@ -51,6 +52,31 @@ private:
 
 	/** fades GEN in, holds it, fades it out */
 	void UpdateGenerationPopup(float DeltaTime);
+
+	/** Beth's brain picture (WBP_BrainView, top right) and the mood word under it (TXT_BrainMood) */
+	UPROPERTY()
+	TObjectPtr<UUserWidget> BrainView;
+
+	UPROPERTY()
+	TObjectPtr<class UTextBlock> BrainMood;
+
+	/** the frame around the brain picture. game effects (the hit flash) go here, never on the brain itself */
+	UPROPERTY()
+	TObjectPtr<class UBorder> BrainFrame;
+
+	/** the mood word's normal color (brain words). game words (HIT!, SPLAT) use Brain View Hit Color */
+	FSlateColor BrainWordColor;
+
+	/** the dodger fly whose brain the picture is showing */
+	TWeakObjectPtr<class ADodgerFly> BrainViewFly;
+
+	/** last mood word and hit flash shown, so the picture only changes when they do */
+	FString LastShownMood;
+	float LastShownHitFlash = -1.0f;
+
+	/** picks which fly to show (the one you just swung at, else the one already shown, else the nearest)
+	 *  and lights the brain picture with its activity */
+	void UpdateBrainView();
 
 protected:
 
@@ -111,6 +137,26 @@ protected:
 	/** GEN popup: how long it stays up when a generation spawns, fade out included */
 	UPROPERTY(EditAnywhere, Category="HUD|Messages", meta=(ClampMin="1", Units="s"))
 	float GenerationShowSeconds = 5.0f;
+
+	/** brain picture and the word under it: size compared to how Beth made them (1 = her size) */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0.2", ClampMax="2"))
+	float BrainViewScale = 0.6f;
+
+	/** brain picture: gap from the top and right edges of the screen */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0"))
+	float BrainViewMargin = 24.0f;
+
+	/** brain picture: after you swing at a fly, it keeps showing that fly at least this long */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0", Units="s"))
+	float BrainViewSwingMemory = 3.0f;
+
+	/** brain picture: a fly you killed stays up this long (SPLAT) before it moves on to the next fly */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0", Units="s"))
+	float BrainViewDeathHold = 1.0f;
+
+	/** brain picture: the color the frame flashes when the fly gets hit (also HIT! and SPLAT) */
+	UPROPERTY(EditAnywhere, Category="HUD|Brain View")
+	FLinearColor BrainViewHitColor = FLinearColor(1.0f, 0.15f, 0.1f);
 
 	/** last values sent to the HUD, so it only updates on change */
 	float LastShownRipeness = -1.0f;

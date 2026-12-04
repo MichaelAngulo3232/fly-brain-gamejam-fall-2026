@@ -19,6 +19,10 @@
 #include "EngineUtils.h"
 #include "FlySpawner.h"
 #include "FlyGameHUDStyle.h"
+#include "DodgerFly.h"
+#include "Components/Border.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
 
 namespace
 {
@@ -66,6 +70,34 @@ namespace
 		}
 		return true;
 	}
+
+	/** sets a number variable on a Blueprint widget by name (Blueprint floats are doubles). false if it has none */
+	bool SetWidgetNumber(UUserWidget* Widget, FName VariableName, double Value)
+	{
+		FProperty* Property = Widget ? Widget->GetClass()->FindPropertyByName(VariableName) : nullptr;
+		if (FDoubleProperty* AsDouble = CastField<FDoubleProperty>(Property))
+		{
+			AsDouble->SetPropertyValue_InContainer(Widget, Value);
+			return true;
+		}
+		if (FFloatProperty* AsFloat = CastField<FFloatProperty>(Property))
+		{
+			AsFloat->SetPropertyValue_InContainer(Widget, static_cast<float>(Value));
+			return true;
+		}
+		return false;
+	}
+
+	/** one layer of the brain picture: Beth's variable for it (her Tick turns it into the image's opacity),
+	 *  and the image's opacity directly too, in case her Tick doesn't handle that layer */
+	void SetBrainLayer(UUserWidget* BrainView, FName VariableName, FName ImageName, float Activity)
+	{
+		SetWidgetNumber(BrainView, VariableName, Activity);
+		if (UWidget* Layer = BrainView->GetWidgetFromName(ImageName))
+		{
+			Layer->SetRenderOpacity(Activity);
+		}
+	}
 }
 
 void ACombatPlayerController::BeginPlay()
@@ -91,6 +123,18 @@ void ACombatPlayerController::BeginPlay()
 				UE_LOG(Logfruit_fly_game, Log, TEXT("HUD: GEN popup has %d widgets (the GEN title + the number)"), GenerationWidgets.Num());
 
 				Announcement = FlyGameHUDStyle::MakeAnnouncement(HUDWidget, MessageTitleSize, MessageSubtitleSize, MessageHeight);
+
+				// Beth's brain picture: top right, a bit smaller, mood word under it
+				UBorder* Frame = nullptr;
+				BrainView = FlyGameHUDStyle::PlaceBrainView(HUDWidget, BrainViewScale, BrainViewMargin, Frame);
+				BrainFrame = Frame;
+				BrainMood = Cast<UTextBlock>(HUDWidget->GetWidgetFromName(TEXT("TXT_BrainMood")));
+				if (BrainMood)
+				{
+					BrainWordColor = BrainMood->GetColorAndOpacity();
+				}
+				UE_LOG(Logfruit_fly_game, Log, TEXT("HUD: brain picture %s, mood text %s"),
+					BrainView ? TEXT("found") : TEXT("NOT FOUND"), BrainMood ? TEXT("found") : TEXT("NOT FOUND"));
 				HUDWidget->AddToPlayerScreen(1);
 			}
 		}
@@ -107,6 +151,7 @@ void ACombatPlayerController::PlayerTick(float DeltaTime)
 	UpdateHUD();
 	UpdateAnnouncement(DeltaTime);
 	UpdateGenerationPopup(DeltaTime);
+	UpdateBrainView();
 }
 
 void ACombatPlayerController::UpdateHUD()
@@ -337,5 +382,85 @@ void ACombatPlayerController::UpdateGenerationPopup(float DeltaTime)
 	if (GenerationShownFor >= GenerationShowSeconds)
 	{
 		GenerationShownFor = -1.0f;   // done, stays hidden until the next generation
+	}
+}
+
+void ACombatPlayerController::UpdateBrainView()
+{
+	if (!BrainView)
+	{
+		return;
+	}
+
+	// which fly: the one you swung at most recently (if it was within Brain View Swing Memory),
+	// else keep the one already shown, else the nearest one. so the picture doesn't jump between flies
+	const double Now = GetWorld()->GetTimeSeconds();
+
+	// a fly you just killed stays up for a moment (SPLAT), then the picture moves on
+	ADodgerFly* Shown = BrainViewFly.Get();
+	if (Shown && Shown->IsDead() && Now - Shown->GetDeathTime() > BrainViewDeathHold)
+	{
+		Shown = nullptr;
+	}
+
+	const APawn* Banana = GetPawn();
+	ADodgerFly* SwungAt = nullptr;
+	ADodgerFly* Nearest = nullptr;
+	double NearestDistance = TNumericLimits<double>::Max();
+	for (TActorIterator<ADodgerFly> It(GetWorld()); It; ++It)
+	{
+		ADodgerFly* Fly = *It;
+		if (Fly->IsDead())
+		{
+			continue;
+		}
+		if (Now - Fly->GetLastSwingTime() < BrainViewSwingMemory && (!SwungAt || Fly->GetLastSwingTime() > SwungAt->GetLastSwingTime()))
+		{
+			SwungAt = Fly;
+		}
+		if (Banana)
+		{
+			const double Distance = FVector::DistSquared(Fly->GetActorLocation(), Banana->GetActorLocation());
+			if (Distance < NearestDistance)
+			{
+				NearestDistance = Distance;
+				Nearest = Fly;
+			}
+		}
+	}
+	if (SwungAt && (!Shown || !Shown->IsDead() || SwungAt->GetLastSwingTime() > Shown->GetDeathTime()))
+	{
+		Shown = SwungAt;   // (a SPLAT stays up unless you swing at another fly after it died)
+	}
+	else if (!Shown)
+	{
+		Shown = Nearest;
+	}
+	BrainViewFly = Shown;
+
+	// ---- the brain picture: ONLY real spikes from that fly's brain (all dark if there's no dodger fly) ----
+	SetBrainLayer(BrainView, TEXT("DangerActivity"), TEXT("IMG_BrainDanger"), Shown ? Shown->GetDangerGlow() : 0.0f);
+	SetBrainLayer(BrainView, TEXT("MoveActivity"), TEXT("IMG_BrainMove"), Shown ? Shown->GetMoveGlow() : 0.0f);
+	SetBrainLayer(BrainView, TEXT("SmellActivity"), TEXT("IMG_BrainSmell"), 0.0f);   // the dodger brain has no smell neurons
+
+	// ---- game effects, kept off the brain: the frame around it flashes and pops when the fly gets hit ----
+	const float HitFlash = Shown ? Shown->GetHitFlash() : 0.0f;
+	if (BrainFrame && HitFlash != LastShownHitFlash)
+	{
+		FLinearColor FrameColor = BrainViewHitColor;
+		FrameColor.A = 0.6f * HitFlash;
+		BrainFrame->SetBrushColor(FrameColor);
+		BrainFrame->SetRenderScale(FVector2D(1.0 + 0.06 * HitFlash));
+		LastShownHitFlash = HitFlash;
+	}
+
+	// ---- the word under it: game events (HIT!, SPLAT) in red, otherwise what the brain is doing ----
+	const FString GameWord = Shown ? Shown->GetGameWord() : FString();
+	const FString Word = !GameWord.IsEmpty() ? GameWord : (Shown ? Shown->GetBrainWord() : FString());
+	if (BrainMood && Word != LastShownMood)
+	{
+		BrainMood->SetText(FText::FromString(Word));
+		BrainMood->SetColorAndOpacity(GameWord.IsEmpty() ? BrainWordColor : FSlateColor(BrainViewHitColor));
+		LastShownMood = Word;
 	}
 }

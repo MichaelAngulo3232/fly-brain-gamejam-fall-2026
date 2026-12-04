@@ -7,6 +7,7 @@
 
 #include "CoreMinimal.h"
 
+class UBorder;
 class UUserWidget;
 class UVerticalBox;
 class UWidget;
@@ -33,4 +34,9 @@ namespace FlyGameHUDStyle
     /** the GEN title and the generation number (TXT_Generation) in WBP_HUD, so they can pop up and fade.
      *  call it before MakeAnnouncement, the center messages have the word GENERATION in them too */
     TArray<UWidget*> FindGenerationWidgets(UUserWidget* HUD);
+
+    /** moves Beth's brain picture (WBP_BrainView) and its mood line (TXT_BrainMood) to the top right corner,
+     *  Scale times the size she made it (the mood word too), Margin from the edges, inside a frame (OutFrame) that's invisible
+     *  until something lights it (the hit flash). returns the brain picture (null if the HUD has none) */
+    UUserWidget* PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, UBorder*& OutFrame);
 }
