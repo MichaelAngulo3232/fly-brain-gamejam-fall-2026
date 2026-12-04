@@ -295,6 +295,13 @@ public:
 	/** Updates the character respawn transform */
 	void SetRespawnTransform(const FTransform& NewRespawn);
 
+	/** a center message from the house (the fridge, the living room door, the banana cross). none once the game is over.
+	 *  Seconds 0 = the normal message time */
+	void ShowHouseMessage(FlyGameHUDStyle::EAnnouncement Kind, const FString& Title, const FString& Subtitle, float Seconds = 0.0f);
+
+	/** bananas left in the bunch (lives), for the TV ticker */
+	int32 GetBananasLeft() const { return BananasLeft; }
+
 	/** testing (console command Fly.SpoilBanana): the banana spoils right now, one banana off the bunch */
 	void SpoilBananaNow();
 

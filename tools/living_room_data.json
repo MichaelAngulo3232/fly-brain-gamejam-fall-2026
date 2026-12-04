@@ -1,0 +1,1247 @@
+{
+ "_about": "Living room data, shared by tools/blender_living_props.py (models, previews) and tools/living_room.py (Unreal). Colors: slot name -> [linear rgb, roughness, metallic]. Layout: Unreal world cm, yaw in degrees. The props face -Y in Unreal with yaw 0.",
+ "colors": {
+  "Velvet": [
+   [
+    0.018,
+    0.115,
+    0.105
+   ],
+   0.85,
+   0.0
+  ],
+  "VelvetDark": [
+   [
+    0.01,
+    0.07,
+    0.064
+   ],
+   0.9,
+   0.0
+  ],
+  "Walnut": [
+   [
+    0.16,
+    0.075,
+    0.032
+   ],
+   0.45,
+   0.0
+  ],
+  "WalnutDark": [
+   [
+    0.075,
+    0.035,
+    0.015
+   ],
+   0.55,
+   0.0
+  ],
+  "Brass": [
+   [
+    0.85,
+    0.58,
+    0.26
+   ],
+   0.3,
+   1.0
+  ],
+  "Cork": [
+   [
+    0.42,
+    0.26,
+    0.13
+   ],
+   0.95,
+   0.0
+  ],
+  "BlackPlastic": [
+   [
+    0.015,
+    0.015,
+    0.017
+   ],
+   0.45,
+   0.0
+  ],
+  "MatteBlack": [
+   [
+    0.025,
+    0.025,
+    0.025
+   ],
+   0.5,
+   0.6
+  ],
+  "ButtonRed": [
+   [
+    0.55,
+    0.03,
+    0.02
+   ],
+   0.4,
+   0.0
+  ],
+  "ButtonYellow": [
+   [
+    0.85,
+    0.58,
+    0.03
+   ],
+   0.4,
+   0.0
+  ],
+  "ButtonGray": [
+   [
+    0.12,
+    0.12,
+    0.13
+   ],
+   0.5,
+   0.0
+  ],
+  "Screen": [
+   [
+    0.005,
+    0.005,
+    0.006
+   ],
+   0.15,
+   0.0
+  ],
+  "RugField": [
+   [
+    0.55,
+    0.47,
+    0.34
+   ],
+   1.0,
+   0.0
+  ],
+  "RugBorder": [
+   [
+    0.36,
+    0.11,
+    0.05
+   ],
+   1.0,
+   0.0
+  ],
+  "RugAccent": [
+   [
+    0.025,
+    0.13,
+    0.12
+   ],
+   1.0,
+   0.0
+  ],
+  "LampShade": [
+   [
+    0.82,
+    0.74,
+    0.58
+   ],
+   0.9,
+   0.0
+  ],
+  "LampGlass": [
+   [
+    0.95,
+    0.93,
+    0.88
+   ],
+   0.3,
+   0.0
+  ],
+  "Ceramic": [
+   [
+    0.55,
+    0.22,
+    0.1
+   ],
+   0.35,
+   0.0
+  ],
+  "Terracotta": [
+   [
+    0.46,
+    0.18,
+    0.09
+   ],
+   0.9,
+   0.0
+  ],
+  "Soil": [
+   [
+    0.04,
+    0.028,
+    0.018
+   ],
+   1.0,
+   0.0
+  ],
+  "FigLeaf": [
+   [
+    0.035,
+    0.16,
+    0.025
+   ],
+   0.45,
+   0.0
+  ],
+  "Bark": [
+   [
+    0.13,
+    0.09,
+    0.05
+   ],
+   0.85,
+   0.0
+  ],
+  "Knit": [
+   [
+    0.62,
+    0.4,
+    0.06
+   ],
+   1.0,
+   0.0
+  ],
+  "MagRed": [
+   [
+    0.6,
+    0.05,
+    0.04
+   ],
+   0.5,
+   0.0
+  ],
+  "MagBlue": [
+   [
+    0.05,
+    0.15,
+    0.45
+   ],
+   0.5,
+   0.0
+  ],
+  "MagCream": [
+   [
+    0.8,
+    0.76,
+    0.66
+   ],
+   0.5,
+   0.0
+  ],
+  "MagYellow": [
+   [
+    0.85,
+    0.6,
+    0.05
+   ],
+   0.5,
+   0.0
+  ],
+  "BookRed": [
+   [
+    0.4,
+    0.04,
+    0.03
+   ],
+   0.7,
+   0.0
+  ],
+  "BookGreen": [
+   [
+    0.04,
+    0.2,
+    0.08
+   ],
+   0.7,
+   0.0
+  ],
+  "BookNavy": [
+   [
+    0.02,
+    0.04,
+    0.15
+   ],
+   0.7,
+   0.0
+  ],
+  "BookOchre": [
+   [
+    0.6,
+    0.38,
+    0.06
+   ],
+   0.7,
+   0.0
+  ],
+  "BookCream": [
+   [
+    0.75,
+    0.7,
+    0.58
+   ],
+   0.7,
+   0.0
+  ],
+  "BookTeal": [
+   [
+    0.03,
+    0.2,
+    0.2
+   ],
+   0.7,
+   0.0
+  ],
+  "Paper": [
+   [
+    0.88,
+    0.88,
+    0.85
+   ],
+   0.85,
+   0.0
+  ],
+  "Linen": [
+   [
+    0.74,
+    0.68,
+    0.56
+   ],
+   0.95,
+   0.0
+  ],
+  "PillowRust": [
+   [
+    0.45,
+    0.11,
+    0.04
+   ],
+   0.95,
+   0.0
+  ],
+  "PillowMustard": [
+   [
+    0.65,
+    0.42,
+    0.05
+   ],
+   0.95,
+   0.0
+  ],
+  "CanvasEdge": [
+   [
+    0.06,
+    0.05,
+    0.045
+   ],
+   0.8,
+   0.0
+  ],
+  "Picture": [
+   [
+    0.5,
+    0.5,
+    0.5
+   ],
+   0.5,
+   0.0
+  ],
+  "PantryWood": [
+   [
+    0.42,
+    0.27,
+    0.13
+   ],
+   0.7,
+   0.0
+  ],
+  "CanMetal": [
+   [
+    0.55,
+    0.56,
+    0.58
+   ],
+   0.3,
+   1.0
+  ],
+  "CanRed": [
+   [
+    0.55,
+    0.05,
+    0.03
+   ],
+   0.5,
+   0.0
+  ],
+  "CanGreen": [
+   [
+    0.1,
+    0.3,
+    0.06
+   ],
+   0.5,
+   0.0
+  ],
+  "CanBlue": [
+   [
+    0.05,
+    0.14,
+    0.42
+   ],
+   0.5,
+   0.0
+  ],
+  "JarGlass": [
+   [
+    0.55,
+    0.65,
+    0.62
+   ],
+   0.08,
+   0.0
+  ],
+  "Jam": [
+   [
+    0.3,
+    0.02,
+    0.04
+   ],
+   0.15,
+   0.0
+  ],
+  "Vinegar": [
+   [
+    0.42,
+    0.16,
+    0.03
+   ],
+   0.05,
+   0.0
+  ],
+  "BoxOrange": [
+   [
+    0.75,
+    0.3,
+    0.04
+   ],
+   0.6,
+   0.0
+  ],
+  "BoxBlue": [
+   [
+    0.06,
+    0.2,
+    0.5
+   ],
+   0.6,
+   0.0
+  ],
+  "FlourPrint": [
+   [
+    0.1,
+    0.25,
+    0.45
+   ],
+   0.8,
+   0.0
+  ],
+  "MelonFlesh": [
+   [
+    0.75,
+    0.25,
+    0.12
+   ],
+   0.3,
+   0.0
+  ]
+ },
+ "special_slots": {
+  "_about": "slots Unreal fills with a material other than a plain color",
+  "Screen": "M_TVScreen",
+  "LampShade": "M_LampShade",
+  "LampGlass": "/Game/FlyGame/Environment/M_LampGlow",
+  "Picture": "MI_Pic_ArtBananaSunset"
+ },
+ "room": {
+  "_about": "inside faces of the living room: west is the kitchen's right wall (its living-room side)",
+  "west": 3100,
+  "east": 7600,
+  "south": -4500,
+  "north": 500,
+  "floor": -900,
+  "ceiling": 2100,
+  "wall": 100,
+  "skin": 4,
+  "door_y": [
+   -3850,
+   -2950
+  ],
+  "door_top": 1000,
+  "casing": 60,
+  "casing_depth": 20,
+  "window_x": [
+   4400,
+   6600
+  ],
+  "window_z": [
+   200,
+   1600
+  ]
+ },
+ "door": {
+  "hinge": [
+   3020,
+   -3850,
+   -900
+  ],
+  "yaw": 0
+ },
+ "cross": {
+  "pivot": [
+   3000,
+   -3400,
+   1120
+  ],
+  "yaw": -90
+ },
+ "props": [
+  {
+   "name": "Rug",
+   "mesh": "Rug",
+   "at": [
+    5850,
+    -1300,
+    -900
+   ],
+   "yaw": 0
+  },
+  {
+   "name": "Couch",
+   "mesh": "Couch",
+   "at": [
+    7120,
+    -1300,
+    -900
+   ],
+   "yaw": -90,
+   "grapple": true,
+   "collision": "complex"
+  },
+  {
+   "name": "CoffeeTable",
+   "mesh": "CoffeeTable",
+   "at": [
+    6000,
+    -1300,
+    -885
+   ],
+   "yaw": 90
+  },
+  {
+   "name": "Coaster1",
+   "mesh": "Coaster",
+   "at": [
+    6150,
+    -1050,
+    -435
+   ],
+   "yaw": 0,
+   "physics": 1.5
+  },
+  {
+   "name": "Coaster2",
+   "mesh": "Coaster",
+   "at": [
+    6170,
+    -830,
+    -435
+   ],
+   "yaw": 0,
+   "physics": 1.5
+  },
+  {
+   "name": "Mug",
+   "mesh": "/Game/FlyGame/Environment/Props/SM_CoffeeMug",
+   "at": [
+    6150,
+    -1050,
+    -429
+   ],
+   "yaw": 140,
+   "physics": 2.5
+  },
+  {
+   "name": "BookStackTable",
+   "mesh": "BookStack",
+   "at": [
+    5830,
+    -900,
+    -435
+   ],
+   "yaw": 18,
+   "physics": 6
+  },
+  {
+   "name": "MediaConsole",
+   "mesh": "MediaConsole",
+   "at": [
+    3340,
+    -1300,
+    -900
+   ],
+   "yaw": 90
+  },
+  {
+   "name": "ConsoleBooks",
+   "mesh": "BookStack",
+   "at": [
+    3330,
+    -560,
+    -400
+   ],
+   "yaw": 78,
+   "physics": 6
+  },
+  {
+   "name": "ConsolePlantPot",
+   "mesh": "PlantPot",
+   "at": [
+    3330,
+    -2040,
+    -400
+   ],
+   "yaw": 30,
+   "scale": 0.32,
+   "physics": 5
+  },
+  {
+   "name": "ConsolePlantLeaves",
+   "mesh": "PlantLeaves",
+   "at": [
+    3330,
+    -2040,
+    -400
+   ],
+   "yaw": 30,
+   "scale": 0.32,
+   "collision": "none",
+   "attach_to": "ConsolePlantPot"
+  },
+  {
+   "name": "SideTable",
+   "mesh": "SideTable",
+   "at": [
+    7250,
+    120,
+    -900
+   ],
+   "yaw": 0
+  },
+  {
+   "name": "TableLamp",
+   "mesh": "TableLamp",
+   "at": [
+    7250,
+    120,
+    -350
+   ],
+   "yaw": 0,
+   "physics": 8,
+   "light": "TableLampLight"
+  },
+  {
+   "name": "FloorLamp",
+   "mesh": "FloorLamp",
+   "at": [
+    7250,
+    -2850,
+    -900
+   ],
+   "yaw": 0,
+   "physics": 25,
+   "light": "FloorLampLight"
+  },
+  {
+   "name": "PlantPot",
+   "mesh": "PlantPot",
+   "at": [
+    7180,
+    -4060,
+    -900
+   ],
+   "yaw": 0
+  },
+  {
+   "name": "PlantLeaves",
+   "mesh": "PlantLeaves",
+   "at": [
+    7180,
+    -4060,
+    -900
+   ],
+   "yaw": 0,
+   "collision": "none"
+  },
+  {
+   "name": "Bookshelf",
+   "mesh": "Bookshelf",
+   "at": [
+    3950,
+    345,
+    -900
+   ],
+   "yaw": 0,
+   "grapple": true,
+   "collision": "complex"
+  },
+  {
+   "name": "Pouf",
+   "mesh": "Pouf",
+   "at": [
+    5250,
+    -2400,
+    -885
+   ],
+   "yaw": 0
+  },
+  {
+   "name": "Magazines",
+   "mesh": "MagazineStack",
+   "at": [
+    4800,
+    -2780,
+    -885
+   ],
+   "yaw": 12
+  },
+  {
+   "name": "CurtainRod",
+   "mesh": "CurtainRod",
+   "at": [
+    5500,
+    -4500,
+    1750
+   ],
+   "yaw": 180,
+   "grapple": true
+  },
+  {
+   "name": "CurtainLeft",
+   "mesh": "Curtain",
+   "at": [
+    4350,
+    -4500,
+    -885
+   ],
+   "yaw": 180,
+   "collision": "none"
+  },
+  {
+   "name": "CurtainRight",
+   "mesh": "Curtain",
+   "at": [
+    6650,
+    -4500,
+    -885
+   ],
+   "yaw": 180,
+   "collision": "none"
+  },
+  {
+   "name": "Painting",
+   "mesh": "Canvas",
+   "at": [
+    7600,
+    -1300,
+    200
+   ],
+   "yaw": -90,
+   "grapple": true
+  }
+ ],
+ "pillows": [
+  {
+   "name": "PillowLeft",
+   "at": [
+    7160,
+    -1990,
+    -444
+   ],
+   "rot": [
+    0,
+    -98,
+    0
+   ],
+   "color": "PillowRust"
+  },
+  {
+   "name": "PillowRight",
+   "at": [
+    7160,
+    -610,
+    -444
+   ],
+   "rot": [
+    0,
+    -82,
+    0
+   ],
+   "color": "PillowMustard"
+  },
+  {
+   "name": "PillowFloor",
+   "at": [
+    5320,
+    -1900,
+    -815
+   ],
+   "rot": [
+    0,
+    30,
+    90
+   ],
+   "color": "PillowRust"
+  }
+ ],
+ "couch_seat": {
+  "at": [
+   7120,
+   -1300,
+   -620
+  ],
+  "yaw": -90
+ },
+ "tv": {
+  "at": [
+   3330,
+   -1300,
+   -400
+  ],
+  "yaw": 90
+ },
+ "remote": {
+  "at": [
+   5880,
+   -1480,
+   -435
+  ],
+  "yaw": 75
+ },
+ "fan": {
+  "at": [
+   5600,
+   -1500,
+   2100
+  ]
+ },
+ "lights": [
+  {
+   "name": "FloorLampLight",
+   "at": [
+    7250,
+    -2850,
+    420
+   ],
+   "candelas": 500,
+   "radius": 2400,
+   "kelvin": 3400,
+   "source": 60,
+   "shadows": false
+  },
+  {
+   "name": "TableLampLight",
+   "at": [
+    7250,
+    120,
+    -20
+   ],
+   "candelas": 350,
+   "radius": 1800,
+   "kelvin": 3400,
+   "source": 40,
+   "shadows": false
+  }
+ ],
+ "paint": {
+  "_about": "tints over the kitchen's textures (1 = the texture as is)",
+  "living_wall": [
+   0.9,
+   0.92,
+   0.9
+  ],
+  "living_floor": [
+   0.8,
+   0.77,
+   0.74
+  ],
+  "pantry_wall": [
+   0.72,
+   0.74,
+   0.66
+  ],
+  "lamp_shade_glow": [
+   1.6,
+   1.44,
+   1.2
+  ]
+ },
+ "fan_light": {
+  "candelas": 1600,
+  "kelvin": 4000
+ },
+ "remote_physics": 1.5,
+ "rooms": [
+  {
+   "name": "Kitchen",
+   "min": [
+    -3000,
+    -4500,
+    -900
+   ],
+   "max": [
+    3000,
+    500,
+    2100
+   ]
+  },
+  {
+   "name": "LivingRoom",
+   "min": [
+    3100,
+    -4500,
+    -900
+   ],
+   "max": [
+    7600,
+    500,
+    2100
+   ]
+  },
+  {
+   "name": "Pantry",
+   "min": [
+    4350,
+    600,
+    -900
+   ],
+   "max": [
+    6450,
+    3600,
+    2100
+   ]
+  }
+ ],
+ "spawn_points": [
+  {
+   "name": "FlySpawn_Gen1_KitchenWindow",
+   "generation": 1,
+   "at": [
+    -2400,
+    -800,
+    900
+   ],
+   "radius": 300,
+   "door": null
+  },
+  {
+   "name": "FlySpawn_Gen2_LivingWindow",
+   "generation": 2,
+   "at": [
+    5500,
+    -3800,
+    700
+   ],
+   "radius": 300,
+   "door": "LivingRoomDoor"
+  },
+  {
+   "name": "FlySpawn_Gen3_Pantry",
+   "generation": 3,
+   "at": [
+    5400,
+    2050,
+    600
+   ],
+   "radius": 250,
+   "door": "PantryDoor",
+   "boss_height": 300
+  }
+ ],
+ "pantry": {
+  "_about": "the boss room, through a door in the living room's north wall. opens when generation 2 is dead",
+  "room": {
+   "west": 4350,
+   "east": 6450,
+   "south": 600,
+   "north": 3600
+  },
+  "door_x": [
+   4950,
+   5850
+  ],
+  "door": {
+   "hinge": [
+    5850,
+    520,
+    -900
+   ],
+   "yaw": 90,
+   "generations": 2,
+   "label": "THE PANTRY"
+  },
+  "shelves": [
+   {
+    "name": "PantryShelfWest",
+    "mesh": "PantryShelfSide",
+    "at": [
+     4550,
+     1900,
+     -900
+    ],
+    "yaw": 90
+   },
+   {
+    "name": "PantryShelfEast",
+    "mesh": "PantryShelfSide",
+    "at": [
+     6250,
+     1900,
+     -900
+    ],
+    "yaw": -90
+   },
+   {
+    "name": "PantryShelfBack",
+    "mesh": "PantryShelfBack",
+    "at": [
+     5400,
+     3400,
+     -900
+    ],
+    "yaw": 0
+   }
+  ],
+  "bulb": {
+   "at": [
+    5400,
+    1300,
+    2100
+   ],
+   "cord": 700
+  },
+  "loose": [
+   {
+    "name": "PantryCan1",
+    "mesh": "Can",
+    "at": [
+     4670,
+     1100,
+     -199
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanRed"
+   },
+   {
+    "name": "PantryJar1",
+    "mesh": "Jar",
+    "at": [
+     4670,
+     1500,
+     -199
+    ],
+    "yaw": 0,
+    "mass": 4
+   },
+   {
+    "name": "PantryFlour1",
+    "mesh": "FlourBag",
+    "at": [
+     4660,
+     900,
+     201
+    ],
+    "yaw": 90,
+    "mass": 10
+   },
+   {
+    "name": "PantryCan2",
+    "mesh": "Can",
+    "at": [
+     4670,
+     2000,
+     201
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanGreen"
+   },
+   {
+    "name": "PantryCan3",
+    "mesh": "Can",
+    "at": [
+     4670,
+     2700,
+     201
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanBlue"
+   },
+   {
+    "name": "PantryJar2",
+    "mesh": "Jar",
+    "at": [
+     4670,
+     1300,
+     601
+    ],
+    "yaw": 0,
+    "mass": 4
+   },
+   {
+    "name": "PantryCereal1",
+    "mesh": "/Game/FlyGame/Environment/Props/SM_CerealBox",
+    "at": [
+     4650,
+     2500,
+     601
+    ],
+    "yaw": 90,
+    "mass": 4
+   },
+   {
+    "name": "PantryCan4",
+    "mesh": "Can",
+    "at": [
+     4670,
+     1400,
+     -599
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanBlue"
+   },
+   {
+    "name": "PantryCan5",
+    "mesh": "Can",
+    "at": [
+     4670,
+     2900,
+     -599
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanRed"
+   },
+   {
+    "name": "PantryCan6",
+    "mesh": "Can",
+    "at": [
+     6130,
+     2400,
+     -199
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanGreen"
+   },
+   {
+    "name": "PantryJar3",
+    "mesh": "Jar",
+    "at": [
+     6130,
+     1100,
+     201
+    ],
+    "yaw": 0,
+    "mass": 4
+   },
+   {
+    "name": "PantryFlour2",
+    "mesh": "FlourBag",
+    "at": [
+     6140,
+     2600,
+     201
+    ],
+    "yaw": -90,
+    "mass": 10
+   },
+   {
+    "name": "PantryCan7",
+    "mesh": "Can",
+    "at": [
+     6130,
+     1800,
+     1001
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanRed"
+   },
+   {
+    "name": "PantryJar4",
+    "mesh": "Jar",
+    "at": [
+     6130,
+     2200,
+     1001
+    ],
+    "yaw": 0,
+    "mass": 4
+   },
+   {
+    "name": "PantryCereal2",
+    "mesh": "/Game/FlyGame/Environment/Props/SM_CerealBox",
+    "at": [
+     4950,
+     3260,
+     201
+    ],
+    "yaw": 0,
+    "mass": 4
+   },
+   {
+    "name": "PantryCan8",
+    "mesh": "Can",
+    "at": [
+     5500,
+     3270,
+     201
+    ],
+    "yaw": 0,
+    "mass": 3,
+    "label": "CanGreen"
+   },
+   {
+    "name": "PantryJar5",
+    "mesh": "Jar",
+    "at": [
+     5800,
+     3270,
+     601
+    ],
+    "yaw": 0,
+    "mass": 4
+   }
+  ],
+  "light_fill": {
+   "name": "PantryFill",
+   "at": [
+    5400,
+    2100,
+    1700
+   ],
+   "candelas": 250,
+   "radius": 2600,
+   "kelvin": 5200
+  }
+ }
+}

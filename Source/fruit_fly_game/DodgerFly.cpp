@@ -4,6 +4,7 @@
 #include "DodgerFly.h"
 #include "Engine/DamageEvents.h"
 #include "FlyBrainComponent.h"
+#include "FlyHouseSubsystem.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "Kismet/GameplayStatics.h"
 #include "fruit_fly_game.h"
@@ -260,7 +261,7 @@ void ADodgerFly::StartDive(float Seconds)
         return;
     }
     Mode = EDodgerFlyMode::Dive;
-    Waypoint = Banana->GetActorLocation();
+    Waypoint = GetChaseSpot();
     TimeUntilNewWaypoint = Seconds;
 }
 
@@ -299,11 +300,11 @@ void ADodgerFly::DodgerPilot(float DeltaTime)
         // a dive follows the banana as it moves, and bites when it gets there
         if (Mode == EDodgerFlyMode::Dive)
         {
-            Waypoint = Banana->GetActorLocation();
+            Waypoint = GetChaseSpot();
             if (TryBite(Banana.Get()))
             {
                 PickWaypoint(false);   // got a bite in: back off and buzz around again
-                SteerToward(Waypoint);
+                SteerToward(RouteToward(Waypoint));
                 return;
             }
         }
@@ -317,12 +318,12 @@ void ADodgerFly::DodgerPilot(float DeltaTime)
         }
     }
 
-    SteerToward(Waypoint);
+    SteerToward(RouteToward(Waypoint));   // through the doorway first when the banana is in the other room
 }
 
 void ADodgerFly::PickWaypoint(bool bAllowDive)
 {
-    const FVector BananaLocation = Banana->GetActorLocation();
+    const FVector BananaLocation = GetChaseSpot();
 
     // starving flies dive as often as Dive Chance says, full ones hardly ever
     if (bAllowDive && FMath::FRand() < DiveChance * GetHunger())
@@ -362,4 +363,20 @@ void ADodgerFly::SteerToward(const FVector& Target)
     const float Climb = FMath::Clamp(static_cast<float>(ToTarget.Z) / FullClimbHeight, -1.f, 1.f);
 
     ApplyMove(Turn, Forward, Climb);
+}
+
+FVector ADodgerFly::GetChaseSpot() const
+{
+    if (!Banana.IsValid())
+    {
+        return GetActorLocation();
+    }
+    const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(this);
+    return House ? House->GetChaseSpot(GetActorLocation(), Banana->GetActorLocation()) : Banana->GetActorLocation();
+}
+
+FVector ADodgerFly::RouteToward(const FVector& Target) const
+{
+    const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(this);
+    return House ? House->GetRouteStep(GetActorLocation(), Target) : Target;
 }

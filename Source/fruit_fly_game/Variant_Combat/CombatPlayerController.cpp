@@ -516,6 +516,15 @@ void ACombatPlayerController::HandleSpoiled()
 	}
 }
 
+void ACombatPlayerController::ShowHouseMessage(FlyGameHUDStyle::EAnnouncement Kind, const FString& Title, const FString& Subtitle, float Seconds)
+{
+	if (bGameOver)
+	{
+		return;
+	}
+	Announce(Kind, Title, Subtitle, Seconds > 0.0f ? Seconds : MessageSeconds);
+}
+
 void ACombatPlayerController::SpoilBananaNow()
 {
 	if (ACombatCharacter* Banana = Cast<ACombatCharacter>(GetPawn()))

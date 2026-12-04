@@ -371,6 +371,10 @@ void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, con
         TitleColor = Hex(TEXT("8C5A2E"));    // spoiled-banana brown, like the SPOILED end of the ripeness bar
         SubtitleColor = Hex(TEXT("F5CD3C"));
         break;
+    case EAnnouncement::Cold:
+        TitleColor = Hex(TEXT("8FD3FF"));    // fridge-light blue
+        SubtitleColor = Hex(TEXT("F2EBD9"));
+        break;
     }
 
     TitleText->SetText(FText::FromString(Title));

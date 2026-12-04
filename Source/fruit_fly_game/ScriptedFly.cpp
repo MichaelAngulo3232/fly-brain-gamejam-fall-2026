@@ -1,8 +1,27 @@
 // ScriptedFly.cpp
 
 #include "ScriptedFly.h"
+#include "FlyHouseSubsystem.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "Kismet/GameplayStatics.h"
+
+
+namespace
+{
+    /** where to go for the banana: the banana, or outside the fridge door when it's shut in there */
+    FVector ScriptedChaseSpot(const AActor* Fly, const AActor* Target)
+    {
+        const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(Fly);
+        return House ? House->GetChaseSpot(Fly->GetActorLocation(), Target->GetActorLocation()) : Target->GetActorLocation();
+    }
+
+    /** the next point on the way to Goal: through the doorway when it's in the other room */
+    FVector ScriptedRouteStep(const AActor* Fly, const FVector& Goal)
+    {
+        const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(Fly);
+        return House ? House->GetRouteStep(Fly->GetActorLocation(), Goal) : Goal;
+    }
+}
 
 void AScriptedFly::BeginPlay()
 {
@@ -51,11 +70,11 @@ void AScriptedFly::ScriptedPilot(float DeltaTime)
         // a dive follows the banana as it moves, and bites when it gets there
         if (Mode == EScriptedFlyMode::Dive)
         {
-            Waypoint = Banana->GetActorLocation();
+            Waypoint = ScriptedChaseSpot(this, Banana.Get());
             if (TryBite(Banana.Get()))
             {
                 PickWaypoint(false);   // got a bite in: back off and buzz around again
-                SteerToward(Waypoint);
+                SteerToward(ScriptedRouteStep(this, Waypoint));
                 return;
             }
         }
@@ -69,12 +88,12 @@ void AScriptedFly::ScriptedPilot(float DeltaTime)
         }
     }
 
-    SteerToward(Waypoint);
+    SteerToward(ScriptedRouteStep(this, Waypoint));   // through the doorway first when the banana is in the other room
 }
 
 void AScriptedFly::PickWaypoint(bool bAllowDive)
 {
-    const FVector BananaLocation = Banana->GetActorLocation();
+    const FVector BananaLocation = ScriptedChaseSpot(this, Banana.Get());
 
     // starving flies dive as often as Dive Chance says, full ones hardly ever
     if (bAllowDive && FMath::FRand() < DiveChance * GetHunger())

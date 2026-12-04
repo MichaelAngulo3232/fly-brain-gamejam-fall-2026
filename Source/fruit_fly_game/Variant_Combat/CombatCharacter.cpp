@@ -443,7 +443,18 @@ void ACombatCharacter::HandleDeath()
 
 void ACombatCharacter::ApplyHealing(float Healing, AActor* Healer)
 {
-	// stub
+	// a spoiled banana stays spoiled (it respawns instead); otherwise heal up to full
+	if (Healing <= 0.0f || CurrentHP <= 0.0f)
+	{
+		return;
+	}
+	CurrentHP = FMath::Min(CurrentHP + Healing, MaxHP);
+
+	// update the life bar
+	if (LifeBarWidget && MaxHP > 0.0f)
+	{
+		LifeBarWidget->SetLifePercentage(CurrentHP / MaxHP);
+	}
 }
 
 void ACombatCharacter::NotifyDanger(const FVector& DangerLocation, AActor* DangerSource)

@@ -1,0 +1,428 @@
+{
+ "CouchSeatHeight": 2.8,
+ "TVScreenCenter": 4.225,
+ "TVScreenSize": [
+  12.25,
+  7.05
+ ],
+ "FloorLampBulb": 13.2,
+ "TableLampBulb": 3.3,
+ "BookshelfShelves": [
+  0.6,
+  4.0,
+  7.5,
+  11.0,
+  14.5
+ ],
+ "FanBodyHeight": 4.65,
+ "FanLightHeight": 0.3,
+ "FanBladesHeight": 1.25,
+ "CurtainRodOut": 1.6,
+ "PantryShelfTops": [
+  3.0,
+  7.0,
+  11.0,
+  15.0,
+  19.0,
+  23.0
+ ],
+ "BulbLightDrop": 0.85,
+ "SM_Couch": {
+  "size_m": [
+   21.6,
+   9.1,
+   8.174
+  ],
+  "tris": 2228,
+  "slots": [
+   "Walnut",
+   "Velvet",
+   "VelvetDark"
+  ]
+ },
+ "SM_CouchSeat": {
+  "size_m": [
+   18.25,
+   6.4,
+   1.7
+  ],
+  "tris": 900,
+  "slots": [
+   "Velvet"
+  ]
+ },
+ "SM_ThrowPillow": {
+  "size_m": [
+   4.5,
+   1.338,
+   4.5
+  ],
+  "tris": 768,
+  "slots": [
+   "PillowRust"
+  ]
+ },
+ "SM_CoffeeTable": {
+  "size_m": [
+   12.0,
+   6.5,
+   4.5
+  ],
+  "tris": 904,
+  "slots": [
+   "Walnut",
+   "WalnutDark"
+  ]
+ },
+ "SM_Coaster": {
+  "size_m": [
+   1.0,
+   1.0,
+   0.06
+  ],
+  "tris": 380,
+  "slots": [
+   "Cork"
+  ]
+ },
+ "SM_Remote": {
+  "size_m": [
+   1.8,
+   0.5,
+   0.235
+  ],
+  "tris": 528,
+  "slots": [
+   "BlackPlastic",
+   "ButtonRed",
+   "ButtonGray",
+   "ButtonYellow"
+  ]
+ },
+ "SM_TV": {
+  "size_m": [
+   12.45,
+   2.0,
+   7.85
+  ],
+  "tris": 338,
+  "slots": [
+   "MatteBlack",
+   "BlackPlastic",
+   "Screen"
+  ]
+ },
+ "SM_MediaConsole": {
+  "size_m": [
+   18.0,
+   4.65,
+   5.0
+  ],
+  "tris": 540,
+  "slots": [
+   "Walnut",
+   "WalnutDark",
+   "Brass",
+   "BlackPlastic",
+   "ButtonRed"
+  ]
+ },
+ "SM_Rug": {
+  "size_m": [
+   28.0,
+   33.2,
+   0.153
+  ],
+  "tris": 1656,
+  "slots": [
+   "RugField",
+   "RugBorder",
+   "RugAccent"
+  ]
+ },
+ "SM_FloorLamp": {
+  "size_m": [
+   4.46,
+   4.46,
+   15.24
+  ],
+  "tris": 1388,
+  "slots": [
+   "Walnut",
+   "Brass",
+   "LampGlass",
+   "LampShade"
+  ]
+ },
+ "SM_SideTable": {
+  "size_m": [
+   5.0,
+   5.0,
+   5.5
+  ],
+  "tris": 856,
+  "slots": [
+   "Walnut",
+   "Brass"
+  ]
+ },
+ "SM_TableLamp": {
+  "size_m": [
+   3.0,
+   3.0,
+   4.5
+  ],
+  "tris": 980,
+  "slots": [
+   "Ceramic",
+   "Brass",
+   "LampGlass",
+   "LampShade"
+  ]
+ },
+ "SM_PlantPot": {
+  "size_m": [
+   4.2,
+   4.2,
+   3.65
+  ],
+  "tris": 636,
+  "slots": [
+   "Terracotta",
+   "Soil"
+  ]
+ },
+ "SM_PlantLeaves": {
+  "size_m": [
+   8.518,
+   6.958,
+   11.392
+  ],
+  "tris": 1892,
+  "slots": [
+   "Bark",
+   "FigLeaf"
+  ]
+ },
+ "SM_Bookshelf": {
+  "size_m": [
+   8.0,
+   3.0,
+   18.0
+  ],
+  "tris": 3256,
+  "slots": [
+   "Walnut",
+   "WalnutDark",
+   "BookTeal",
+   "BookCream",
+   "BookOchre",
+   "BookGreen",
+   "BookRed",
+   "BookNavy",
+   "Brass"
+  ]
+ },
+ "SM_FanBody": {
+  "size_m": [
+   2.36,
+   2.36,
+   4.65
+  ],
+  "tris": 1244,
+  "slots": [
+   "LampGlass",
+   "MatteBlack",
+   "Brass"
+  ]
+ },
+ "SM_FanBlades": {
+  "size_m": [
+   12.889,
+   13.553,
+   0.362
+  ],
+  "tris": 280,
+  "slots": [
+   "Walnut",
+   "MatteBlack"
+  ]
+ },
+ "SM_Pouf": {
+  "size_m": [
+   5.33,
+   5.33,
+   3.0
+  ],
+  "tris": 1920,
+  "slots": [
+   "Knit"
+  ]
+ },
+ "SM_MagazineStack": {
+  "size_m": [
+   3.441,
+   2.599,
+   1.5
+  ],
+  "tris": 220,
+  "slots": [
+   "MagRed",
+   "MagCream",
+   "MagBlue",
+   "MagYellow"
+  ]
+ },
+ "SM_BookStack": {
+  "size_m": [
+   2.774,
+   2.127,
+   1.05
+  ],
+  "tris": 168,
+  "slots": [
+   "BookNavy",
+   "Paper",
+   "BookRed",
+   "BookOchre"
+  ]
+ },
+ "SM_CurtainRod": {
+  "size_m": [
+   30.76,
+   1.88,
+   0.6
+  ],
+  "tris": 684,
+  "slots": [
+   "MatteBlack"
+  ]
+ },
+ "SM_Curtain": {
+  "size_m": [
+   6.03,
+   0.88,
+   26.3
+  ],
+  "tris": 3328,
+  "slots": [
+   "Linen"
+  ]
+ },
+ "SM_Canvas": {
+  "size_m": [
+   14.0,
+   0.402,
+   9.0
+  ],
+  "tris": 14,
+  "slots": [
+   "CanvasEdge",
+   "Picture"
+  ]
+ },
+ "SM_PantryShelfSide": {
+  "size_m": [
+   26.0,
+   4.02,
+   23.4
+  ],
+  "tris": 11324,
+  "slots": [
+   "PantryWood",
+   "CanMetal",
+   "CanGreen",
+   "CanBlue",
+   "BoxOrange",
+   "CanRed",
+   "BoxBlue",
+   "JarGlass",
+   "MelonFlesh",
+   "Brass",
+   "Vinegar",
+   "Jam"
+  ]
+ },
+ "SM_PantryShelfBack": {
+  "size_m": [
+   13.093,
+   4.0,
+   23.4
+  ],
+  "tris": 6808,
+  "slots": [
+   "PantryWood",
+   "JarGlass",
+   "MelonFlesh",
+   "Brass",
+   "BoxOrange",
+   "Jam",
+   "CanMetal",
+   "CanRed",
+   "BoxBlue",
+   "CanBlue",
+   "CanGreen",
+   "Vinegar"
+  ]
+ },
+ "SM_Can": {
+  "size_m": [
+   0.82,
+   0.82,
+   1.2
+  ],
+  "tris": 120,
+  "slots": [
+   "CanMetal",
+   "CanRed"
+  ]
+ },
+ "SM_Jar": {
+  "size_m": [
+   1.0,
+   1.0,
+   1.58
+  ],
+  "tris": 180,
+  "slots": [
+   "JarGlass",
+   "Jam",
+   "Brass"
+  ]
+ },
+ "SM_FlourBag": {
+  "size_m": [
+   2.571,
+   1.55,
+   3.2
+  ],
+  "tris": 312,
+  "slots": [
+   "Paper",
+   "FlourPrint"
+  ]
+ },
+ "SM_BulbCord": {
+  "size_m": [
+   0.08,
+   0.08,
+   1.0
+  ],
+  "tris": 28,
+  "slots": [
+   "MatteBlack"
+  ]
+ },
+ "SM_Bulb": {
+  "size_m": [
+   0.76,
+   0.76,
+   1.2
+  ],
+  "tris": 300,
+  "slots": [
+   "Brass",
+   "LampGlass"
+  ]
+ }
+}

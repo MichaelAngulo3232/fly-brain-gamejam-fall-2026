@@ -53,6 +53,12 @@ private:
     /** turns the target into Apply Move values */
     void SteerToward(const FVector& Target);
 
+    /** where to go for the banana: the banana, or outside the fridge door when it's shut in there (see FlyHouseSubsystem) */
+    FVector GetChaseSpot() const;
+
+    /** the next point on the way to Target: through the doorway when it's in the other room */
+    FVector RouteToward(const FVector& Target) const;
+
     /** jump away from the danger and go hide (the part ScriptedFly does after its coin flip) */
     void StartDodge(const FVector& DangerLocation);
 

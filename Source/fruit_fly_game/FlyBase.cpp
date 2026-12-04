@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "DrawDebugHelpers.h"
+#include "FlyHouseSubsystem.h"
 
 AFlyBase::AFlyBase()
 {
@@ -108,6 +109,15 @@ bool AFlyBase::TryBite(AActor* Victim)
     if (bIsDead || !IsValid(Victim) || Victim == this)
     {
         return false;
+    }
+
+    // the banana is shut in the fridge and this fly is outside: no biting through the walls
+    if (const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(this))
+    {
+        if (!House->CanReach(GetActorLocation(), Victim))
+        {
+            return false;
+        }
     }
 
     // cooldown

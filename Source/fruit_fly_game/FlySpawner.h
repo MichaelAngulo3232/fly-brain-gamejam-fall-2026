@@ -13,6 +13,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFlyEggsLaidEvent, int32 /*ExtraFliesNextGen
 DECLARE_MULTICAST_DELEGATE(FFlyGenerationsClearedEvent);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFlyBossArrivedEvent, AFlyBase* /*Boss*/);
 
+class AFlySpawnPoint;
+
 /** sends flies in generations around itself. a generation that eats until it's full lays eggs, so the next one is bigger */
 UCLASS()
 class FRUIT_FLY_GAME_API AFlySpawner : public AActor
@@ -41,6 +43,24 @@ private:
 
     /** true while waiting to send the next generation */
     bool bWaitingForNext = false;
+
+    /** true once the last generation is dead (the player won) */
+    bool bAllCleared = false;
+
+    /** true while the next generation waits for the door into its room to open (see FlySpawnPoint) */
+    bool bWaitingForRoom = false;
+    float RoomCheckTimer = 0.f;
+    TWeakObjectPtr<AFlySpawnPoint> WaitingPoint;
+
+    /** where the current generation comes from (none = the spawner's own spot) */
+    TWeakObjectPtr<AFlySpawnPoint> GenerationPoint;
+
+    /** the level's spawn point for this generation (null = none) */
+    AFlySpawnPoint* FindPoint(int32 ForGeneration) const;
+
+    /** where this generation's flies appear, and how far they spread */
+    FVector GetSpawnCenter() const;
+    float GetSpawnSpread() const;
 
     /** the boss, once it's out */
     TWeakObjectPtr<AFlyBase> Boss;
@@ -89,6 +109,10 @@ protected:
     /** how far from the spawner they can appear */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner", meta = (ClampMin = "0", Units = "cm"))
     float SpawnRadius = 300.f;
+
+    /** once the door into a generation's room opens, it comes this much later */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner|Generations", meta = (ClampMin = "0", Units = "s"))
+    float RoomOpenDelay = 1.5f;
 
     /** start generation 1 as soon as the game starts. turn off if something else calls Start Generations */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawner")
@@ -194,6 +218,15 @@ public:
 
     /** the boss, if it's out (alive or dead), else null */
     AFlyBase* GetBoss() const { return Boss.Get(); }
+
+    /** extra flies (from the banana cross) join the current generation: it isn't over until they're dead too.
+     *  if the generation had just died, the break before the next one is called off until they are.
+     *  after the last generation (the player won) they're just extra, nobody counts them */
+    void AdoptFlies(const TArray<AFlyBase*>& Flies);
+
+    /** how many generations are all dead (1 = generation 1 is). the living room door opens after 1 */
+    UFUNCTION(BlueprintPure, Category = "Spawner")
+    int32 GetGenerationsCleared() const;
 
     /** how many generations there are in total */
     UFUNCTION(BlueprintPure, Category = "Spawner")

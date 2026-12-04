@@ -1,6 +1,8 @@
 // FlySpawner.cpp
 
 #include "FlySpawner.h"
+#include "FlyHouseSubsystem.h"
+#include "FlySpawnPoint.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -87,6 +89,25 @@ void AFlySpawner::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
+    // the next generation is waiting for the door into its room: send it once the door opens
+    if (bWaitingForRoom)
+    {
+        RoomCheckTimer -= DeltaTime;
+        if (RoomCheckTimer <= 0.f)
+        {
+            RoomCheckTimer = 0.25f;
+            const AFlySpawnPoint* Point = WaitingPoint.Get();
+            if (!Point || Point->IsRoomOpen())
+            {
+                bWaitingForRoom = false;
+                bWaitingForNext = true;
+                GetWorldTimerManager().SetTimer(NextGenerationTimer, this, &AFlySpawner::StartNextGeneration,
+                    FMath::Max(RoomOpenDelay, 0.01f), false);
+            }
+        }
+        return;
+    }
+
     if (Generation == 0 || bWaitingForNext)
     {
         return;
@@ -127,6 +148,10 @@ void AFlySpawner::StartGenerations()
     GetWorldTimerManager().ClearTimer(NextGenerationTimer);
     Generation = 0;
     EggFlies = 0;
+    bAllCleared = false;
+    bWaitingForRoom = false;
+    WaitingPoint.Reset();
+    GenerationPoint.Reset();
     Boss.Reset();
     SetActorTickEnabled(true);
     StartNextGeneration();
@@ -154,7 +179,19 @@ void AFlySpawner::RescueLostFlies(float CheckSeconds)
         {
             UE_LOG(LogTemp, Warning, TEXT("%s: %s was %s, putting it back near the spawner"), *GetName(), *Fly->GetName(),
                 Watch.StillSeconds >= StuckSeconds ? TEXT("stuck") : TEXT("lost far from the banana"));
-            const FVector Spot = GetActorLocation() + FMath::VRand() * FMath::FRandRange(0.f, SpawnRadius);
+            // back in the middle of the banana's room, or where this generation came from
+            const FVector Home = GetSpawnCenter();
+            FVector Spot = Home + FMath::VRand() * FMath::FRandRange(0.f, GetSpawnSpread());
+            FVector RoomSpot;
+            const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(this);
+            if (House && Banana && House->FindRescueSpot(Home, Banana->GetActorLocation(), RoomSpot))
+            {
+                Spot = RoomSpot + FMath::VRand() * FMath::FRandRange(0.f, 150.f);
+            }
+            else if (House)
+            {
+                Spot = House->KeepOnSide(Home, Spot);   // not through the wall into the next room
+            }
             Fly->TeleportTo(Spot, Fly->GetActorRotation());   // nudges it out of anything it would land inside
             Watch = FFlyWatch();
             Watch.LastLocation = Fly->GetActorLocation();
@@ -170,6 +207,7 @@ void AFlySpawner::StartNextGeneration()
     // that was the last one: won
     if (Generation >= NumGenerations)
     {
+        bAllCleared = true;
         SetActorTickEnabled(false);
         BP_OnAllGenerationsCleared();
         OnAllGenerationsCleared.Broadcast();
@@ -182,6 +220,18 @@ void AFlySpawner::StartNextGeneration()
         SetActorTickEnabled(false);
         return;
     }
+
+    // the next generation's room has to be open first (its spawn point says which door)
+    AFlySpawnPoint* Point = FindPoint(Generation + 1);
+    if (Point && !Point->IsRoomOpen())
+    {
+        bWaitingForRoom = true;
+        WaitingPoint = Point;
+        RoomCheckTimer = 0.f;
+        SetActorTickEnabled(true);
+        return;
+    }
+    GenerationPoint = Point;
 
     ++Generation;
     const int32 HowMany = Count + ExtraFliesPerGeneration * (Generation - 1) + EggFlies;
@@ -216,7 +266,9 @@ AFlyBase* AFlySpawner::SpawnBossNow()
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
     const FRotator Facing(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
-    AFlyBase* NewBoss = GetWorld()->SpawnActor<AFlyBase>(BossFlyClass, GetActorLocation(), Facing, Params);
+    const AFlySpawnPoint* BossPoint = FindPoint(FMath::Max(Generation, 1));
+    const FVector BossSpot = BossPoint ? BossPoint->GetBossSpot() : GetActorLocation();
+    AFlyBase* NewBoss = GetWorld()->SpawnActor<AFlyBase>(BossFlyClass, BossSpot, Facing, Params);
     if (!NewBoss)
     {
         return nullptr;
@@ -230,6 +282,68 @@ AFlyBase* AFlySpawner::SpawnBossNow()
     BP_OnBossArrived(NewBoss);
     OnBossArrived.Broadcast(NewBoss);
     return NewBoss;
+}
+
+void AFlySpawner::AdoptFlies(const TArray<AFlyBase*>& Flies)
+{
+    if (bAllCleared || Generation == 0)
+    {
+        return;   // won already (or not started): they're extra
+    }
+
+    // the generation had just died: it isn't over after all, hold the next one back until these are dead
+    if (bWaitingForNext)
+    {
+        GetWorldTimerManager().ClearTimer(NextGenerationTimer);
+        bWaitingForNext = false;
+    }
+    if (bWaitingForRoom)
+    {
+        bWaitingForRoom = false;
+        WaitingPoint.Reset();
+    }
+
+    for (AFlyBase* Fly : Flies)
+    {
+        if (IsValid(Fly) && !Fly->IsDead() && !AliveFlies.Contains(TWeakObjectPtr<AFlyBase>(Fly)))
+        {
+            AliveFlies.Add(TWeakObjectPtr<AFlyBase>(Fly));
+            ++GenerationSize;   // the kill counter counts them too
+        }
+    }
+}
+
+int32 AFlySpawner::GetGenerationsCleared() const
+{
+    if (bAllCleared)
+    {
+        return NumGenerations;
+    }
+    return FMath::Max((bWaitingForNext || bWaitingForRoom) ? Generation : Generation - 1, 0);
+}
+
+AFlySpawnPoint* AFlySpawner::FindPoint(int32 ForGeneration) const
+{
+    for (TActorIterator<AFlySpawnPoint> It(GetWorld()); It; ++It)
+    {
+        if (It->GetGeneration() == ForGeneration)
+        {
+            return *It;
+        }
+    }
+    return nullptr;
+}
+
+FVector AFlySpawner::GetSpawnCenter() const
+{
+    const AFlySpawnPoint* Point = GenerationPoint.Get();
+    return Point ? Point->GetActorLocation() : GetActorLocation();
+}
+
+float AFlySpawner::GetSpawnSpread() const
+{
+    const AFlySpawnPoint* Point = GenerationPoint.Get();
+    return Point ? Point->GetRadius() : SpawnRadius;
 }
 
 float AFlySpawner::GetSwarmHunger() const
@@ -265,11 +379,17 @@ TArray<AFlyBase*> AFlySpawner::SpawnBatch(int32 HowMany)
     // if a spot is blocked, nudge the fly over instead of skipping it
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+    const UFlyHouseSubsystem* House = UFlyHouseSubsystem::Get(this);
 
     for (int32 i = 0; i < HowMany; ++i)
     {
-        // random spot inside a ball around the spawner, facing a random way
-        const FVector Location = GetActorLocation() + FMath::VRand() * FMath::FRandRange(0.f, SpawnRadius);
+        // random spot inside a ball around this generation's spawn point, facing a random way (kept in its room)
+        const FVector Center = GetSpawnCenter();
+        FVector Location = Center + FMath::VRand() * FMath::FRandRange(0.f, GetSpawnSpread());
+        if (House)
+        {
+            Location = House->KeepOnSide(Center, Location);
+        }
         const FRotator Rotation(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
 
         // some of the batch can be the other kind of fly

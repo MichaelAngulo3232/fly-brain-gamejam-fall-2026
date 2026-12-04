@@ -22,7 +22,8 @@ namespace FlyGameHUDStyle
         EggsLaid,
         Win,
         Boss,
-        Spoiled
+        Spoiled,
+        Cold        // the fridge: icy blue
     };
 
     /** restyles the HUD. needs the kit imported into Content/FlyGame/UI/Style (font + T_RipenessFill + T_HungerFill) */
