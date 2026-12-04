@@ -124,6 +124,12 @@ void ACombatCharacter::DoLook(float Yaw, float Pitch)
 
 void ACombatCharacter::DoComboAttackStart()
 {
+	// gun
+	if (BP_IsPistolEquipped())
+	{
+		BP_FirePistol();
+		return;
+	}
 	// are we already playing an attack animation?
 	if (bIsAttacking)
 	{
@@ -144,6 +150,14 @@ void ACombatCharacter::DoComboAttackEnd()
 
 void ACombatCharacter::DoChargedAttackStart()
 {
+	if (BP_IsPistolEquipped())
+	{
+		BP_FirePistol();
+		bIsChargingAttack = false;
+		bHasLoopedChargedAttack = false;
+		bHasReleasedChargedAttack = true;
+		return;
+	}
 	// raise the charging attack flag
 	bIsChargingAttack = true;
 
@@ -166,6 +180,13 @@ void ACombatCharacter::DoChargedAttackStart()
 
 void ACombatCharacter::DoChargedAttackEnd()
 {
+	if (BP_IsPistolEquipped())
+	{
+		bIsChargingAttack = false;
+		bHasLoopedChargedAttack = false;
+		bHasReleasedChargedAttack = true;
+		return;
+	}
 	// lower the charging attack flag
 	bIsChargingAttack = false;
 
