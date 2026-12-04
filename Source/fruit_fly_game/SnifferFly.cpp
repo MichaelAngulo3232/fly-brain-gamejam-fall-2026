@@ -81,13 +81,13 @@ void ASnifferFly::NotifyDanger(const FVector& DangerLocation, AActor* DangerSour
 
 void ASnifferFly::StartSniff()
 {
-    const APawn* Banana = UGameplayStatics::GetPlayerPawn(this, 0);
-    if (!Banana)
+    const APawn* Banana_manual_fix = UGameplayStatics::GetPlayerPawn(this, 0);
+    if (!Banana_manual_fix)
     {
         return;
     }
 
-    const float Distance = static_cast<float>(FVector::Dist(GetActorLocation(), Banana->GetActorLocation()));
+    const float Distance = static_cast<float>(FVector::Dist(GetActorLocation(), Banana_manual_fix->GetActorLocation()));
     const float Closeness = 1.f - FMath::Clamp(Distance / SmellRange, 0.f, 1.f);
     if (Closeness <= 0.f)
     {
