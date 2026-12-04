@@ -217,6 +217,14 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Combat")
 	void BP_ToggleCamera();
 
+	/** Returns true when the pistol is the current weapon. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapons")
+	bool BP_IsPistolEquipped();
+
+	/** Fires the currently equipped pistol. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapons")
+	void BP_FirePistol();
+
 public:
 
 	/** Handles move inputs from either controls or UI interfaces */
