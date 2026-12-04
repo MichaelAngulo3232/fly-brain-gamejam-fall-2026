@@ -1,6 +1,6 @@
 // FlyMusicStarter: drop one in a level and pick a song. When the level starts it asks the music subsystem
 // to play it. Put the same song in the title level and the kitchen and the music flows straight through.
-// In the kitchen it can also switch songs when generation 2 and 3 arrive (crossfade).
+// In the kitchen it can also switch songs when generation 2 and 3 arrive, and when you win (crossfade).
 
 #pragma once
 
@@ -19,6 +19,9 @@ private:
     /** new generation spawned: switch to its song */
     void HandleGenerationStarted(int32 NewGeneration, int32 FlyCount);
 
+    /** every generation cleared: switch to the win song */
+    void HandleAllGenerationsCleared();
+
     /** asks the music subsystem to play Song */
     void PlaySong(USoundBase* Song);
 
@@ -34,6 +37,10 @@ protected:
     /** song once generation 3 arrives (empty = keep the current song) */
     UPROPERTY(EditAnywhere, Category = "Music")
     TObjectPtr<USoundBase> Generation3Music;
+
+    /** song once you clear every generation (empty = keep the current song) */
+    UPROPERTY(EditAnywhere, Category = "Music")
+    TObjectPtr<USoundBase> WinMusic;
 
     /** 1 = full volume */
     UPROPERTY(EditAnywhere, Category = "Music", meta = (ClampMin = "0", ClampMax = "2"))
