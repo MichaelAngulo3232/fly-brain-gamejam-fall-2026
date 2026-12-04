@@ -367,6 +367,10 @@ void FlyGameHUDStyle::SetAnnouncement(UVerticalBox* Box, EAnnouncement Kind, con
         TitleColor = Hex(TEXT("FF3D5A"));    // the boss's eye color
         SubtitleColor = Hex(TEXT("F2EBD9"));
         break;
+    case EAnnouncement::Spoiled:
+        TitleColor = Hex(TEXT("8C5A2E"));    // spoiled-banana brown, like the SPOILED end of the ripeness bar
+        SubtitleColor = Hex(TEXT("F5CD3C"));
+        break;
     }
 
     TitleText->SetText(FText::FromString(Title));
@@ -578,6 +582,136 @@ UImage* FlyGameHUDStyle::AddLiveBrainLayer(UUserWidget* BrainView)
     Live->SetBrush(Brush);
     Live->SetVisibility(ESlateVisibility::Collapsed);
     return Live;
+}
+
+TArray<UImage*> FlyGameHUDStyle::MakeBananaBunch(UUserWidget* HUD, int32 Count, float IconSize, float Spread)
+{
+    TArray<UImage*> Bananas;
+    UCanvasPanel* Root = HUD ? Cast<UCanvasPanel>(HUD->GetRootWidget()) : nullptr;
+    UTexture2D* Art = FindArt(TEXT("T_BananaLife"));
+    if (!Root || !Art || Count <= 0)
+    {
+        UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD: banana bunch not shown (%s)"),
+            !Art ? TEXT("T_BananaLife missing, run tools/import_banana_icon.py") : TEXT("no canvas"));
+        return Bananas;
+    }
+
+    // placing it by hand: a box in WBP_HUD's Designer named BananaBunchSpot (any widget, e.g. an Image) overrides
+    // the spot below. the bunch is drawn in that box, as tall as the box, and the box itself is hidden in the game
+    UWidget* Spot = HUD->GetWidgetFromName(TEXT("BananaBunchSpot"));
+    const UCanvasPanelSlot* SpotSlot = Spot ? Cast<UCanvasPanelSlot>(Spot->Slot) : nullptr;
+    if (SpotSlot && SpotSlot->GetAnchors().Minimum == SpotSlot->GetAnchors().Maximum && SpotSlot->GetSize().Y > 1.0)
+    {
+        IconSize = static_cast<float>(SpotSlot->GetSize().Y);
+    }
+    if (Spot)
+    {
+        Spot->SetVisibility(ESlateVisibility::Collapsed);
+    }
+
+    // the stem's spot in T_BananaLife (printed by tools/make_banana_icon.py): every banana turns around it,
+    // so they all meet at one stem like a real bunch. each banana drawn a bit narrower than the art (skinnier)
+    const FVector2D Stem(0.864, 0.023);
+    const float Skinny = 0.72f;
+    const FVector2D Size(IconSize * Skinny * Art->GetSizeX() / FMath::Max(Art->GetSizeY(), 1), IconSize);
+
+    UOverlay* Bunch = HUD->WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+    for (int32 i = 0; i < Count; ++i)
+    {
+        UImage* Banana = HUD->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+        Banana->SetBrushFromTexture(Art);
+        Banana->SetDesiredSizeOverride(Size);
+        Banana->SetRenderTransformPivot(Stem);
+        Banana->SetRenderTransformAngle((i - (Count - 1) / 2.f) * Spread);   // degrees, clockwise
+        Banana->SetVisibility(ESlateVisibility::HitTestInvisible);
+        UOverlaySlot* BananaSlot = Bunch->AddChildToOverlay(Banana);
+        BananaSlot->SetHorizontalAlignment(HAlign_Center);   // all in the middle of the box, at their own size
+        BananaSlot->SetVerticalAlignment(VAlign_Center);
+        Bananas.Add(Banana);
+    }
+
+    // the RIPENESS title (Beth's text), found by its words and measured at its real size
+    UTextBlock* Title = nullptr;
+    HUD->WidgetTree->ForEachWidget([&Title](UWidget* Widget)
+    {
+        UTextBlock* Text = Cast<UTextBlock>(Widget);
+        if (!Title && Text && Text->GetText().ToString().TrimStartAndEnd().ToUpper() == TEXT("RIPENESS"))
+        {
+            Title = Text;
+        }
+    });
+    FVector2D TitleSize = FVector2D::ZeroVector;
+    if (Title)
+    {
+        Title->TakeWidget();
+        Title->ForceLayoutPrepass();
+        TitleSize = Title->GetDesiredSize();
+    }
+    const UCanvasPanelSlot* TitleSlot = Title ? Cast<UCanvasPanelSlot>(Title->Slot) : nullptr;
+
+    UCanvasPanelSlot* BunchSlot = Root->AddChildToCanvas(Bunch);
+    BunchSlot->SetAutoSize(true);
+    BunchSlot->SetAlignment(FVector2D(0.0, 0.0));
+    const UProgressBar* RipenessBar = Cast<UProgressBar>(HUD->GetWidgetFromName(TEXT("PB_Ripeness")));
+    const UCanvasPanelSlot* BarSlot = RipenessBar ? Cast<UCanvasPanelSlot>(RipenessBar->Slot) : nullptr;
+    if (SpotSlot && SpotSlot->GetAnchors().Minimum == SpotSlot->GetAnchors().Maximum)
+    {
+        // exactly where the box is in the Designer
+        BunchSlot->SetAutoSize(false);
+        BunchSlot->SetAnchors(SpotSlot->GetAnchors());
+        BunchSlot->SetAlignment(SpotSlot->GetAlignment());
+        BunchSlot->SetOffsets(SpotSlot->GetOffsets());
+        BunchSlot->SetZOrder(SpotSlot->GetZOrder() + 1);
+    }
+    else if (TitleSlot && TitleSlot->GetAnchors().Minimum == TitleSlot->GetAnchors().Maximum && TitleSize.X > 1.0)
+    {
+        // right after the word RIPENESS, level with it (the title is left aligned in its box)
+        const FVector2D SlotSize = TitleSlot->GetAutoSize() ? TitleSize : TitleSlot->GetSize();
+        const FVector2D TopLeft = TitleSlot->GetPosition() - TitleSlot->GetAlignment() * SlotSize;
+        BunchSlot->SetAnchors(TitleSlot->GetAnchors());
+        BunchSlot->SetPosition(FVector2D(TopLeft.X + FMath::Min(TitleSize.X, SlotSize.X) + IconSize * 0.6,
+                                         TopLeft.Y + SlotSize.Y * 0.5 - IconSize * 0.45));
+        BunchSlot->SetZOrder(TitleSlot->GetZOrder() + 1);
+    }
+    else if (BarSlot && BarSlot->GetAnchors().Minimum == BarSlot->GetAnchors().Maximum)
+    {
+        // no title to measure: right after the ripeness bar's end, level with the bar's middle
+        const FVector2D BarSize = BarSlot->GetSize();
+        const FVector2D TopLeft = BarSlot->GetPosition() - BarSlot->GetAlignment() * BarSize;
+        BunchSlot->SetAnchors(BarSlot->GetAnchors());
+        BunchSlot->SetPosition(FVector2D(TopLeft.X + BarSize.X + IconSize * 0.6,
+                                         TopLeft.Y + BarSize.Y * 0.5 - IconSize * 0.45));
+        BunchSlot->SetZOrder(BarSlot->GetZOrder() + 1);
+    }
+    else
+    {
+        BunchSlot->SetAnchors(FAnchors(0.f, 1.f));
+        BunchSlot->SetAlignment(FVector2D(0.0, 1.0));
+        BunchSlot->SetPosition(FVector2D(40.0, -120.0));
+    }
+    return Bananas;
+}
+
+UTextBlock* FlyGameHUDStyle::MakeHint(UUserWidget* HUD, float Size)
+{
+    UCanvasPanel* Root = HUD ? Cast<UCanvasPanel>(HUD->GetRootWidget()) : nullptr;
+    if (!Root)
+    {
+        return nullptr;
+    }
+    UTextBlock* Hint = HUD->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+    Hint->SetJustification(ETextJustify::Center);
+    if (UFont* Font = FindFont())
+    {
+        StyleText(Hint, Font, Hex(TEXT("F2EBD9")), Size);
+    }
+    Hint->SetVisibility(ESlateVisibility::Collapsed);
+    UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(Hint);
+    HintSlot->SetAnchors(FAnchors(0.5f, 1.f));
+    HintSlot->SetAlignment(FVector2D(0.5, 1.0));
+    HintSlot->SetPosition(FVector2D(0.0, -28.0));
+    HintSlot->SetAutoSize(true);
+    return Hint;
 }
 
 UTextBlock* FlyGameHUDStyle::MakeKillCounter(UUserWidget* HUD, float IconSize)

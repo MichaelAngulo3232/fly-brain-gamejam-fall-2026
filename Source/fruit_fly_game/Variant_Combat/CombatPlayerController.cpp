@@ -20,10 +20,16 @@
 #include "FlySpawner.h"
 #include "FlyGameHUDStyle.h"
 #include "DodgerFly.h"
+#include "FlyEndMenu.h"
 #include "Components/Border.h"
 #include "Components/Image.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
+#include "InputCoreTypes.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -71,6 +77,34 @@ namespace
 		}
 		return true;
 	}
+
+	/** the first local player's controller, for the test commands */
+	ACombatPlayerController* TestingController(UWorld* World)
+	{
+		return World ? Cast<ACombatPlayerController>(World->GetFirstPlayerController()) : nullptr;
+	}
+
+	FAutoConsoleCommandWithWorld SpoilBananaCommand(
+		TEXT("Fly.SpoilBanana"),
+		TEXT("Testing: the banana spoils right now (one banana off the bunch, or game over on the last one)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (ACombatPlayerController* Player = TestingController(World))
+			{
+				Player->SpoilBananaNow();
+			}
+		}));
+
+	FAutoConsoleCommandWithWorld WinNowCommand(
+		TEXT("Fly.WinNow"),
+		TEXT("Testing: counts as clearing every generation (win message, menu hint)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (ACombatPlayerController* Player = TestingController(World))
+			{
+				Player->WinNow();
+			}
+		}));
 
 	/** sets a number variable on a Blueprint widget by name (Blueprint floats are doubles). false if it has none */
 	bool SetWidgetNumber(UUserWidget* Widget, FName VariableName, double Value)
@@ -137,6 +171,22 @@ void ACombatPlayerController::BeginPlay()
 
 				// swarm kill counter under the hunger bar
 				KillCounter = FlyGameHUDStyle::MakeKillCounter(HUDWidget, KillCounterSize);
+
+				// lives: the banana bunch on the ripeness bar, and the hint line for after the win
+				BananasLeft = BananasInBunch;
+				for (UImage* Banana : FlyGameHUDStyle::MakeBananaBunch(HUDWidget, BananasInBunch, BananaBunchSize, BananaBunchSpread))
+				{
+					BunchBananas.Add(Banana);
+				}
+				MenuHint = FlyGameHUDStyle::MakeHint(HUDWidget, 18.0f);
+				HUDWidget->WidgetTree->ForEachWidget([this](UWidget* Widget)
+				{
+					UTextBlock* Text = Cast<UTextBlock>(Widget);
+					if (!RipenessTitle.IsValid() && Text && Text->GetText().ToString().TrimStartAndEnd().ToUpper() == TEXT("RIPENESS"))
+					{
+						RipenessTitle = Text;
+					}
+				});
 				BrainMood = Cast<UTextBlock>(HUDWidget->GetWidgetFromName(TEXT("TXT_BrainMood")));
 				if (BrainMood)
 				{
@@ -162,6 +212,54 @@ void ACombatPlayerController::PlayerTick(float DeltaTime)
 	UpdateGenerationPopup(DeltaTime);
 	UpdateBrainView();
 	UpdateKillCounter();
+	UpdateBananaDrop(DeltaTime);
+	PlaceBunchAfterTitle();
+	CheckMenuKey();
+}
+
+void ACombatPlayerController::PlaceBunchAfterTitle()
+{
+	UTextBlock* Title = RipenessTitle.Get();
+	UCanvasPanel* HUDCanvas = HUDWidget ? Cast<UCanvasPanel>(HUDWidget->GetRootWidget()) : nullptr;
+	UWidget* Bunch = BunchBananas.Num() > 0 && BunchBananas[0] ? BunchBananas[0]->GetParent() : nullptr;
+	UCanvasPanelSlot* BunchSlot = Bunch ? Cast<UCanvasPanelSlot>(Bunch->Slot) : nullptr;
+	if (!Title || !HUDCanvas || !BunchSlot || HUDWidget->GetWidgetFromName(TEXT("BananaBunchSpot")))
+	{
+		return;   // nothing to line up with (or the spot was placed by hand in the Designer)
+	}
+	const FGeometry& TitleBox = Title->GetCachedGeometry();
+	const FGeometry& CanvasBox = HUDCanvas->GetCachedGeometry();
+	const FVector2D TextSize = Title->GetDesiredSize();   // the word at its real (styled) size
+	if (TitleBox.GetLocalSize().Y <= 0.0 || TextSize.X <= 0.0)
+	{
+		return;   // not drawn yet
+	}
+
+	// the bananas' size follows the word: Banana Bunch Scale times the line's height (skinny: 72% of the art's width)
+	const float Height = static_cast<float>(TextSize.Y) * BananaBunchScale;
+	if (!FMath::IsNearlyEqual(Height, BunchHeightShown, 0.1f))
+	{
+		BunchHeightShown = Height;
+		for (UImage* Banana : BunchBananas)
+		{
+			const UTexture2D* Art = Banana ? Cast<UTexture2D>(Banana->GetBrush().GetResourceObject()) : nullptr;
+			if (Art && Art->GetSizeY() > 0)
+			{
+				Banana->SetDesiredSizeOverride(FVector2D(Height * 0.72f * Art->GetSizeX() / Art->GetSizeY(), Height));
+			}
+		}
+	}
+
+	// where the title's box starts, in the HUD's own units. the word is drawn from there (left aligned), TextSize wide
+	const FVector2D TitleTopLeft = CanvasBox.AbsoluteToLocal(TitleBox.GetAbsolutePosition());
+	const double TitleMiddle = TitleTopLeft.Y + TitleBox.GetLocalSize().Y * 0.5;
+	const FVector2D Spot(TitleTopLeft.X + TextSize.X + Height * 0.6, TitleMiddle - Height * 0.33);   // 0.33: centered on the letters
+	if (!BunchSlot->GetPosition().Equals(Spot, 0.5) || BunchSlot->GetAnchors().Minimum != FVector2D::ZeroVector)
+	{
+		BunchSlot->SetAnchors(FAnchors(0.f, 0.f));
+		BunchSlot->SetAlignment(FVector2D(0.0, 0.0));
+		BunchSlot->SetPosition(Spot);
+	}
 }
 
 void ACombatPlayerController::UpdateHUD()
@@ -176,6 +274,11 @@ void ACombatPlayerController::UpdateHUD()
 	if (const ACombatCharacter* Banana = Cast<ACombatCharacter>(GetPawn()))
 	{
 		const float Ripeness = Banana->GetHealthPercent();   // 1 = ripe, 0 = spoiled
+		if (Ripeness <= 0.0f && !bSpoiledCounted)
+		{
+			bSpoiledCounted = true;
+			HandleSpoiled();
+		}
 		if (!FMath::IsNearlyEqual(Ripeness, LastShownRipeness, 0.001f))
 		{
 			LastShownRipeness = Ripeness;
@@ -274,6 +377,7 @@ void ACombatPlayerController::SetupInputComponent()
 void ACombatPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	bSpoiledCounted = false;   // a fresh banana
 
 	// subscribe to the pawn's OnDestroyed delegate
 	InPawn->OnDestroyed.AddDynamic(this, &ACombatPlayerController::OnPawnDestroyed);
@@ -307,6 +411,13 @@ void ACombatPlayerController::SetRespawnTransform(const FTransform& NewRespawn)
 
 void ACombatPlayerController::OnPawnDestroyed(AActor* DestroyedActor)
 {
+	// the last banana in the bunch is gone: game over instead of a new banana
+	if (bGameOver)
+	{
+		ShowGameOver();
+		return;
+	}
+
 	// spawn a new character at the respawn transform
 	if (ACombatCharacter* RespawnedCharacter = GetWorld()->SpawnActor<ACombatCharacter>(CharacterClass, RespawnTransform))
 	{
@@ -367,6 +478,134 @@ void ACombatPlayerController::HandleEggsLaid(int32 ExtraFlies)
 void ACombatPlayerController::HandleAllGenerationsCleared()
 {
 	Announce(FlyGameHUDStyle::EAnnouncement::Win, TEXT("YOU WIN"), TEXT("ALL GENERATIONS CLEARED"), MessageSeconds * 2.0f);
+
+	// the kitchen is theirs: run around as long as they like, the menu (play again / quit) is one key away
+	bWon = true;
+	if (MenuHint)
+	{
+		MenuHint->SetText(FText::FromString(TEXT("P / OPTIONS:  PLAY AGAIN OR QUIT")));
+		MenuHint->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+}
+
+void ACombatPlayerController::HandleSpoiled()
+{
+	if (bWon || bGameOver)
+	{
+		return;
+	}
+
+	// the front banana drops off the bunch
+	BananasLeft = FMath::Max(BananasLeft - 1, 0);
+	if (BunchBananas.IsValidIndex(BananasLeft) && BunchBananas[BananasLeft])
+	{
+		DroppingBanana = BananasLeft;
+		DropTime = 0.0f;
+	}
+
+	if (BananasLeft > 0)
+	{
+		Announce(FlyGameHUDStyle::EAnnouncement::Spoiled, TEXT("SPOILED!"),
+			BananasLeft == 1 ? FString(TEXT("LAST BANANA IN THE BUNCH")) : FString::Printf(TEXT("%d BANANAS LEFT IN THE BUNCH"), BananasLeft),
+			MessageSeconds);
+	}
+	else
+	{
+		bGameOver = true;   // the game over screen comes up when the banana's body goes (OnPawnDestroyed)
+		Announce(FlyGameHUDStyle::EAnnouncement::Spoiled, TEXT("SPOILED!"), TEXT("THAT WAS THE LAST ONE"), MessageSeconds);
+	}
+}
+
+void ACombatPlayerController::SpoilBananaNow()
+{
+	if (ACombatCharacter* Banana = Cast<ACombatCharacter>(GetPawn()))
+	{
+		Banana->ApplyDamage(1000.0f, nullptr, Banana->GetActorLocation(), FVector::ZeroVector);
+	}
+}
+
+void ACombatPlayerController::WinNow()
+{
+	if (!bWon)
+	{
+		HandleAllGenerationsCleared();
+	}
+}
+
+void ACombatPlayerController::UpdateBananaDrop(float DeltaTime)
+{
+	if (DropTime < 0.0f || !BunchBananas.IsValidIndex(DroppingBanana) || !BunchBananas[DroppingBanana])
+	{
+		return;
+	}
+
+	// it falls off the stem: drops, tips over, fades (0.9 s)
+	DropTime += DeltaTime;
+	const float T = FMath::Clamp(DropTime / 0.9f, 0.0f, 1.0f);
+	UImage* Banana = BunchBananas[DroppingBanana];
+	Banana->SetRenderTranslation(FVector2D(0.0, BananaBunchSize * 1.4 * T * T));
+	Banana->SetRenderTransformAngle(Banana->GetRenderTransformAngle() + 120.0f * DeltaTime);
+	Banana->SetRenderOpacity(1.0f - T);
+	if (T >= 1.0f)
+	{
+		Banana->SetVisibility(ESlateVisibility::Collapsed);
+		DropTime = -1.0f;
+		DroppingBanana = -1;
+	}
+}
+
+void ACombatPlayerController::CheckMenuKey()
+{
+	if (OpenMenu && OpenMenu->IsInViewport())
+	{
+		return;   // the menu has the keys now (it closes itself)
+	}
+	OpenMenu = nullptr;
+	if (bGameOver || !IsLocalPlayerController())
+	{
+		return;
+	}
+
+	// Esc stops the game in the editor, so P is the key to use there
+	if (WasInputKeyJustPressed(EKeys::P) || WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+	{
+		OpenMenu = CreateWidget<UFlyEndMenu>(this, UFlyEndMenu::StaticClass());
+		if (OpenMenu)
+		{
+			if (bWon)
+			{
+				OpenMenu->Open(EFlyEndMenu::Won, TEXT("YOU WIN"), TEXT("ALL GENERATIONS CLEARED"));
+			}
+			else
+			{
+				OpenMenu->Open(EFlyEndMenu::Paused, TEXT("PAUSED"), FString());
+			}
+		}
+	}
+}
+
+void ACombatPlayerController::ShowGameOver()
+{
+	if (OpenMenu && OpenMenu->IsInViewport())
+	{
+		OpenMenu->RemoveFromParent();
+	}
+	if (MenuHint)
+	{
+		MenuHint->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	// how far they got
+	FString HowFar;
+	if (FlySpawner.IsValid() && FlySpawner->GetGeneration() > 0)
+	{
+		HowFar = FString::Printf(TEXT("THE FLIES WON IN GENERATION %d OF %d"), FlySpawner->GetGeneration(), FlySpawner->GetNumGenerations());
+	}
+	OpenMenu = CreateWidget<UFlyEndMenu>(this, UFlyEndMenu::StaticClass());
+	if (OpenMenu)
+	{
+		OpenMenu->Open(EFlyEndMenu::GameOver, TEXT("THE BUNCH IS GONE"), HowFar);
+	}
 }
 
 void ACombatPlayerController::HandleBossArrived(AFlyBase* Boss)

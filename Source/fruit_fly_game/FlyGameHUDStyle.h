@@ -21,7 +21,8 @@ namespace FlyGameHUDStyle
     {
         EggsLaid,
         Win,
-        Boss
+        Boss,
+        Spoiled
     };
 
     /** restyles the HUD. needs the kit imported into Content/FlyGame/UI/Style (font + T_RipenessFill + T_HungerFill) */
@@ -49,6 +50,15 @@ namespace FlyGameHUDStyle
     /** a layer on top of Beth's brain picture, the same size and spot as her T_BrainBase, for a live picture of every
      *  neuron (the boss's brain). hidden until there's a picture to show. null if her widget has no BrainOverlay */
     UImage* AddLiveBrainLayer(UUserWidget* BrainView);
+
+    /** the banana's lives: a bunch of Count bananas (T_BananaLife, Will's banana model) fanned out from one stem,
+     *  Spread degrees apart. if WBP_HUD has a box named BananaBunchSpot (placed in its Designer), the bunch goes in that
+     *  box at its height and the box is hidden; else right after the word RIPENESS, level with it.
+     *  IconSize = one banana's height. returns the bananas, back to front */
+    TArray<UImage*> MakeBananaBunch(UUserWidget* HUD, int32 Count, float IconSize, float Spread);
+
+    /** a small line of text at the bottom middle of the screen, hidden for now (e.g. how to open the menu after the win) */
+    UTextBlock* MakeHint(UUserWidget* HUD, float Size);
 
     /** the swarm kill counter: the squashed fly icon (T_FlyKill) and "0/0", just under the hunger bar.
      *  IconSize = icon height in pixels. returns the number text, to update */

@@ -94,6 +94,59 @@ private:
 	/** shows how many of this generation are dead */
 	void UpdateKillCounter();
 
+	// ---- lives: the banana bunch ----
+
+	/** bananas left in the bunch (lives). 0 = the next death is game over */
+	int32 BananasLeft = 0;
+
+	/** the bunch on the HUD, back to front. the front one drops off at each death */
+	UPROPERTY()
+	TArray<TObjectPtr<class UImage>> BunchBananas;
+
+	/** the banana dropping off right now, and how far along its fall is (negative = none) */
+	int32 DroppingBanana = -1;
+	float DropTime = -1.0f;
+
+	/** the current banana already counted as spoiled (cleared when a new one is possessed) */
+	bool bSpoiledCounted = false;
+
+	/** the RIPENESS title (Beth's text): the bunch sits right after the word */
+	TWeakObjectPtr<class UTextBlock> RipenessTitle;
+
+	/** the bananas' height right now (set from the word's height) */
+	float BunchHeightShown = -1.0f;
+
+	/** keeps the bunch right after the word RIPENESS as it's really drawn on screen (its styled size) */
+	void PlaceBunchAfterTitle();
+
+	/** the banana spoiled (ripeness hit zero): one banana off the bunch, and the message */
+	void HandleSpoiled();
+
+	/** the dropping banana's fall */
+	void UpdateBananaDrop(float DeltaTime);
+
+	// ---- menus ----
+
+	/** all generations cleared: the player can run around, the hint says how to open the menu */
+	bool bWon = false;
+
+	/** the last banana spoiled: no more respawns */
+	bool bGameOver = false;
+
+	/** the line at the bottom after the win: P / Esc / Options for the menu */
+	UPROPERTY()
+	TObjectPtr<class UTextBlock> MenuHint;
+
+	/** the menu on screen (pause, win or game over), if any */
+	UPROPERTY()
+	TObjectPtr<class UFlyEndMenu> OpenMenu;
+
+	/** P / Esc / Options: the pause menu, or the win menu once all generations are cleared */
+	void CheckMenuKey();
+
+	/** the game over screen: RETRY or QUIT GAME */
+	void ShowGameOver();
+
 	/** the dodger fly whose brain the picture is showing */
 	TWeakObjectPtr<class ADodgerFly> BrainViewFly;
 
@@ -169,6 +222,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category="HUD|Kill Counter", meta=(ClampMin="8"))
 	float KillCounterSize = 30.0f;
 
+	/** lives: how many bananas are in the bunch. each time the banana spoils one is gone; the last one is game over.
+	 *  a store bunch has 5 to 7 */
+	UPROPERTY(EditAnywhere, Category="Game|Lives", meta=(ClampMin="1", ClampMax="8"))
+	int32 BananasInBunch = 4;
+
+	/** lives: height of one banana in the HUD's bunch, used only until the RIPENESS title is measured (Banana Bunch Scale sets it after) */
+	UPROPERTY(EditAnywhere, Category="HUD|Lives", meta=(ClampMin="8"))
+	float BananaBunchSize = 32.0f;
+
+	/** lives: how tall the bunch is next to the word RIPENESS (1 = as tall as the word's line, 0.7 = about the letters' height) */
+	UPROPERTY(EditAnywhere, Category="HUD|Lives", meta=(ClampMin="0.2", ClampMax="2"))
+	float BananaBunchScale = 0.7f;
+
+	/** lives: degrees between the bananas in the bunch (11 = tight, 20 = a wide fan where each one is easy to count) */
+	UPROPERTY(EditAnywhere, Category="HUD|Lives", meta=(ClampMin="0", ClampMax="40"))
+	float BananaBunchSpread = 20.0f;
+
 	/** brain picture and the word under it: size compared to how Beth made them (1 = her size) */
 	UPROPERTY(EditAnywhere, Category="HUD|Brain View", meta=(ClampMin="0.2", ClampMax="2"))
 	float BrainViewScale = 0.45f;
@@ -224,6 +294,12 @@ public:
 
 	/** Updates the character respawn transform */
 	void SetRespawnTransform(const FTransform& NewRespawn);
+
+	/** testing (console command Fly.SpoilBanana): the banana spoils right now, one banana off the bunch */
+	void SpoilBananaNow();
+
+	/** testing (console command Fly.WinNow): counts as clearing every generation (the win message, hint and menu) */
+	void WinNow();
 
 protected:
 
