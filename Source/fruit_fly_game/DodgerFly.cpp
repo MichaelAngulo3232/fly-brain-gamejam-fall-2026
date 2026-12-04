@@ -19,6 +19,9 @@ namespace
     /** brain picture: looming spikes per second that light the danger picture fully (a close swing makes ~400) */
     constexpr float DodgerLoomSpikesForFullGlow = 400.f;
 
+    /** brain picture: smell neuron spikes per second that light the smell picture fully (a strong sniff makes ~300) */
+    constexpr float DodgerSmellSpikesForFullGlow = 300.f;
+
     /** brain picture: how long a lit-up picture takes to fade out */
     constexpr float DodgerGlowFadeSeconds = 0.6f;
 
@@ -58,6 +61,7 @@ void ADodgerFly::Tick(float DeltaTime)
                 bAwaitingBrain = false;
                 Brain->Stop();
                 MoveGlow = 1.f;
+                bMoveFromChase = false;
                 UE_LOG(Logfruit_fly_game, Log, TEXT("%s: giant fiber fired (%d spikes) -> DODGE"), *GetName(), Spikes);
                 StartDodge(PendingDanger);
             }
@@ -152,14 +156,30 @@ void ADodgerFly::UpdateBrainGlow(float DeltaTime)
 {
     const float Fade = DeltaTime / DodgerGlowFadeSeconds;
 
-    // danger: looming detector spikes since last frame, as spikes per second. lights up fast, fades slowly
+    // spike counts start over at every new poke, so a smaller count than last frame means "new poke, count from 0"
     const int32 LoomSpikes = Brain->GetLoomSpikes();
-    const int32 NewSpikes = FMath::Max(LoomSpikes - LoomSpikesCounted, 0);
-    LoomSpikesCounted = LoomSpikes;
-    const float Lit = DeltaTime > 0.f ? FMath::Min(NewSpikes / DeltaTime / DodgerLoomSpikesForFullGlow, 1.f) : 0.f;
-    DangerGlow = FMath::Max(DangerGlow - Fade, Lit);
+    const int32 SmellSpikes = Brain->GetSmellSpikes();
+    if (LoomSpikes < LoomSpikesCounted)
+    {
+        LoomSpikesCounted = 0;
+    }
+    if (SmellSpikes < SmellSpikesCounted)
+    {
+        SmellSpikesCounted = 0;
+    }
 
-    // move: set to 1 when the giant fiber fires (in Tick), fades from there
+    // danger / smell: spikes since last frame, as spikes per second. lights up fast, fades slowly
+    if (DeltaTime > 0.f)
+    {
+        const float LitDanger = FMath::Min((LoomSpikes - LoomSpikesCounted) / DeltaTime / DodgerLoomSpikesForFullGlow, 1.f);
+        const float LitSmell = FMath::Min((SmellSpikes - SmellSpikesCounted) / DeltaTime / DodgerSmellSpikesForFullGlow, 1.f);
+        DangerGlow = FMath::Max(DangerGlow - Fade, LitDanger);
+        SmellGlow = FMath::Max(SmellGlow - Fade, LitSmell);
+    }
+    LoomSpikesCounted = LoomSpikes;
+    SmellSpikesCounted = SmellSpikes;
+
+    // move: set to 1 when the giant fiber (Tick) or the chase neurons (ShowChase) fire, fades from there
     MoveGlow = FMath::Max(MoveGlow - Fade, 0.f);
 
     TooSlowTimeLeft = FMath::Max(TooSlowTimeLeft - DeltaTime, 0.f);
@@ -174,7 +194,7 @@ FString ADodgerFly::GetBrainWord() const
     }
     if (MoveGlow > 0.f)
     {
-        return TEXT("ESCAPE!");     // the giant fiber fired
+        return bMoveFromChase ? TEXT("CHASE!") : TEXT("ESCAPE!");   // the chase neurons / the giant fiber fired
     }
     if (DangerGlow > 0.15f)
     {
@@ -184,7 +204,16 @@ FString ADodgerFly::GetBrainWord() const
     {
         return TEXT("TOO SLOW");    // it saw the swing but the giant fiber stayed quiet
     }
+    if (SmellGlow > 0.15f)
+    {
+        return TEXT("SMELLS YOU");  // the smell neurons are firing
+    }
     return TEXT("CALM");            // nothing firing
+}
+
+int32 ADodgerFly::GetNeuronCount() const
+{
+    return Brain ? Brain->GetNeuronCount() : 0;
 }
 
 FString ADodgerFly::GetGameWord() const
@@ -212,6 +241,23 @@ void ADodgerFly::StartDodge(const FVector& DangerLocation)
     Mode = EDodgerFlyMode::Flee;
     FleeTimeLeft = FMath::FRandRange(FleeMinTime, FleeMaxTime);
     Waypoint = GetActorLocation() + Away.GetSafeNormal() * FleeDistance;
+}
+
+void ADodgerFly::StartDive(float Seconds)
+{
+    if (!Banana.IsValid())
+    {
+        return;
+    }
+    Mode = EDodgerFlyMode::Dive;
+    Waypoint = Banana->GetActorLocation();
+    TimeUntilNewWaypoint = Seconds;
+}
+
+void ADodgerFly::ShowChase()
+{
+    MoveGlow = 1.f;
+    bMoveFromChase = true;
 }
 
 // ---- pilot: same as ScriptedFly ----

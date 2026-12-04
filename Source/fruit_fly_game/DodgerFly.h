@@ -60,9 +60,12 @@ private:
 
     // from real spikes
     float DangerGlow = 0.f;             // looming detectors firing
-    float MoveGlow = 0.f;               // giant fiber fired
+    float MoveGlow = 0.f;               // giant fiber (escape) or chase neurons fired
+    bool bMoveFromChase = false;        // MoveGlow came from the chase neurons (CHASE!), not the giant fiber (ESCAPE!)
+    float SmellGlow = 0.f;              // smell neurons firing (sniffer brains only, the dodger has none)
     float TooSlowTimeLeft = 0.f;        // giant fiber stayed quiet on the last swing: TOO SLOW for a moment
     int32 LoomSpikesCounted = 0;        // looming spikes already added to DangerGlow
+    int32 SmellSpikesCounted = 0;       // smell spikes already added to SmellGlow
     double LastSwingTime = -1000.0;     // game time of the last swing it had to decide about
     // game effects, NOT brain activity
     float HitFlash = 0.f;               // 1 when it gets hit, fades to 0 (this brain has no pain neurons)
@@ -73,6 +76,20 @@ private:
 
 protected:
     virtual void BeginPlay() override;
+
+    // ---- for flies built on this one (the sniffer) ----
+
+    /** attack: dive straight at the banana for Seconds (it bites when it gets there) */
+    void StartDive(float Seconds);
+
+    /** diving at the banana right now */
+    bool IsDiving() const { return Mode == EDodgerFlyMode::Dive; }
+
+    /** waiting on the brain about a swing right now */
+    bool IsDecidingAboutSwing() const { return bAwaitingBrain; }
+
+    /** the brain's chase neurons fired: lights the move picture, word CHASE! */
+    void ShowChase();
 
     // ---- brain ----
 
@@ -179,21 +196,29 @@ public:
     virtual void NotifyDanger(const FVector& DangerLocation, AActor* DangerSource) override;
 
     // ---- brain picture: real brain activity ----
-    // (the dodger brain has no smell neurons, so it has nothing for the smell picture)
 
     /** 0 to 1: its looming detectors are firing (it sees a swing). real spikes */
     float GetDangerGlow() const { return DangerGlow; }
 
-    /** 0 to 1: its giant fiber fired (it's escaping). real spikes */
+    /** 0 to 1: its giant fiber (escape) or chase neurons fired. real spikes */
     float GetMoveGlow() const { return MoveGlow; }
 
-    /** what the brain is doing, from real spikes: DANGER!, ESCAPE!, TOO SLOW or CALM */
+    /** 0 to 1: its smell neurons are firing (it smells the banana). real spikes. always 0 for the dodger, it has no smell neurons */
+    float GetSmellGlow() const { return SmellGlow; }
+
+    /** what the brain is doing, from real spikes: DANGER!, ESCAPE!, CHASE!, TOO SLOW, SMELLS YOU or CALM */
     FString GetBrainWord() const;
 
     // ---- brain picture: game effects (not brain activity) ----
 
     /** HIT! right after it gets hit, SPLAT once it's dead, otherwise empty */
     FString GetGameWord() const;
+
+    /** what kind of fly, for the label on the brain picture */
+    virtual FString GetKindName() const { return TEXT("DODGER"); }
+
+    /** how many neurons its brain has, for the label on the brain picture */
+    int32 GetNeuronCount() const;
 
     /** game time of the last swing it had to decide about (-1000 = never) */
     double GetLastSwingTime() const { return LastSwingTime; }

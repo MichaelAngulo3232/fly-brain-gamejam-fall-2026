@@ -9,6 +9,9 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/Image.h"
 #include "Components/ProgressBar.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
@@ -36,6 +39,23 @@ namespace
         for (const FAssetData& Asset : Assets)
         {
             if (Asset.IsInstanceOf(UFont::StaticClass()))
+            {
+                return Cast<UFont>(Asset.GetAsset());
+            }
+        }
+        return nullptr;
+    }
+
+    /** a lab-label font (Courier Prime) by name, e.g. CourierPrime_Bold. kept in its own folder (UI/Fonts),
+        so FindFont never mixes it up with the HUD font */
+    UFont* FindLabelFont(const TCHAR* NamePart)
+    {
+        IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+        TArray<FAssetData> Assets;
+        Registry.GetAssetsByPath(FName(TEXT("/Game/FlyGame/UI/Fonts")), Assets, true);
+        for (const FAssetData& Asset : Assets)
+        {
+            if (Asset.IsInstanceOf(UFont::StaticClass()) && Asset.AssetName.ToString().Contains(NamePart))
             {
                 return Cast<UFont>(Asset.GetAsset());
             }
@@ -373,9 +393,12 @@ TArray<UWidget*> FlyGameHUDStyle::FindGenerationWidgets(UUserWidget* HUD)
     return Found;
 }
 
-UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, UBorder*& OutFrame)
+UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, float Margin, float TagScale, UBorder*& OutFrame,
+    UTextBlock*& OutKindLabel, UTextBlock*& OutNeuronsLabel)
 {
     OutFrame = nullptr;
+    OutKindLabel = nullptr;
+    OutNeuronsLabel = nullptr;
     if (!HUD || !HUD->WidgetTree)
     {
         return nullptr;
@@ -447,9 +470,61 @@ UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, floa
     Fit->SetStretch(EStretch::ScaleToFit);
     Fit->AddChild(BrainView);
     PictureSize->AddChild(Fit);
-    Frame->AddChild(PictureSize);
+
+    // specimen tag, like a typed lab label: the kind of fly in the top left corner (bold), its neuron count
+    // centered along the bottom edge. sized to the picture. measured on the art: the top ~12% and the bottom ~9%
+    // under the brain are empty, so the tag never covers any of the brain (up to Tag Scale 1.2)
+    UFont* KindFont = FindLabelFont(TEXT("CourierPrime_Bold"));
+    UFont* CountFont = FindLabelFont(TEXT("CourierPrime_Regular"));
+    if (!KindFont)
+    {
+        KindFont = CountFont ? CountFont : FindFont();   // the HUD font until the lab fonts are imported
+    }
+    if (!CountFont)
+    {
+        CountFont = KindFont;
+    }
+    auto MakeTagLine = [&](UFont* LineFont, float FontSize, float Opacity)
+    {
+        UTextBlock* Line = HUD->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+        if (LineFont)
+        {
+            Line->SetFont(FSlateFontInfo(LineFont, FontSize));
+        }
+        Line->SetColorAndOpacity(FSlateColor(Hex(TEXT("F2EBD9"))));
+        Line->SetRenderOpacity(Opacity);
+        return Line;
+    };
+    const float TagSize = static_cast<float>(Size.Y) * FMath::Clamp(TagScale, 0.3f, 1.2f);
+    const float KindPoints = FMath::Max(TagSize * 0.066f, 3.f);
+    const float CountPoints = FMath::Max(TagSize * 0.058f, 3.f);
+    UTextBlock* KindLabel = MakeTagLine(KindFont, KindPoints, 0.85f);
+    UTextBlock* NeuronsLabel = MakeTagLine(CountFont, CountPoints, 0.85f);   // same ink as the name, like one typed label
+
+    UOverlay* Layers = HUD->WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+    Layers->AddChildToOverlay(PictureSize);
+    const float SideGap = static_cast<float>(Size.X) * 0.035f;
+    const float TopGap = static_cast<float>(Size.Y) * 0.045f;
+    UOverlaySlot* KindSlot = Layers->AddChildToOverlay(KindLabel);
+    KindSlot->SetHorizontalAlignment(HAlign_Left);
+    KindSlot->SetVerticalAlignment(VAlign_Top);
+    KindSlot->SetPadding(FMargin(SideGap, TopGap, 0.f, 0.f));
+    // the count sits in the empty strip under the brain, just above the picture's bottom edge. centered under
+    // the middle of the brain, not the box: the brain sits a bit right of the box's center (measured in game at
+    // 53.5% across), so a box-centered count looks off. Slate's center alignment slides the label by the whole
+    // left padding, so a padding of (CountCenter - 0.5) x width puts its middle at CountCenter
+    const float CountCenter = 0.535f;
+    UOverlaySlot* CountSlot = Layers->AddChildToOverlay(NeuronsLabel);
+    CountSlot->SetHorizontalAlignment(HAlign_Center);
+    CountSlot->SetVerticalAlignment(VAlign_Bottom);
+    CountSlot->SetPadding(FMargin(static_cast<float>(Size.X) * (CountCenter - 0.5f), 0.f, 0.f,
+                                  static_cast<float>(Size.Y) * 0.03f));
+
+    Frame->AddChild(Layers);
     Column->AddChildToVerticalBox(Frame);
     OutFrame = Frame;
+    OutKindLabel = KindLabel;
+    OutNeuronsLabel = NeuronsLabel;
 
     if (Mood)
     {
@@ -463,4 +538,54 @@ UUserWidget* FlyGameHUDStyle::PlaceBrainView(UUserWidget* HUD, float Scale, floa
         MoodSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
     }
     return BrainView;
+}
+
+UTextBlock* FlyGameHUDStyle::MakeKillCounter(UUserWidget* HUD, float IconSize)
+{
+    UCanvasPanel* Root = HUD ? Cast<UCanvasPanel>(HUD->GetRootWidget()) : nullptr;
+    if (!Root)
+    {
+        return nullptr;
+    }
+
+    // icon and number side by side
+    UHorizontalBox* Row = HUD->WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+    if (UTexture2D* Icon = FindArt(TEXT("T_FlyKill")))
+    {
+        UImage* IconImage = HUD->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+        IconImage->SetBrushFromTexture(Icon);
+        IconImage->SetDesiredSizeOverride(FVector2D(IconSize, IconSize));
+        UHorizontalBoxSlot* IconSlot = Row->AddChildToHorizontalBox(IconImage);
+        IconSlot->SetVerticalAlignment(VAlign_Center);
+    }
+    UTextBlock* Number = HUD->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+    Number->SetText(FText::FromString(TEXT("0/0")));
+    if (UFont* Font = FindFont())
+    {
+        StyleText(Number, Font, Hex(TEXT("F2EBD9")), IconSize * 0.6f);
+    }
+    UHorizontalBoxSlot* NumberSlot = Row->AddChildToHorizontalBox(Number);
+    NumberSlot->SetVerticalAlignment(VAlign_Center);
+    NumberSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 0.f));
+
+    // just under the hunger bar (same corner it's pinned to), else the top left of the screen
+    UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row);
+    RowSlot->SetAutoSize(true);
+    const UProgressBar* HungerBar = Cast<UProgressBar>(HUD->GetWidgetFromName(TEXT("PB_Hunger")));
+    const UCanvasPanelSlot* BarSlot = HungerBar ? Cast<UCanvasPanelSlot>(HungerBar->Slot) : nullptr;
+    if (BarSlot && BarSlot->GetAnchors().Minimum == BarSlot->GetAnchors().Maximum)
+    {
+        const FVector2D BarSize = BarSlot->GetSize();
+        const FVector2D TopLeft = BarSlot->GetPosition() - BarSlot->GetAlignment() * BarSize;
+        RowSlot->SetAnchors(BarSlot->GetAnchors());
+        RowSlot->SetAlignment(FVector2D(0.0, 0.0));
+        RowSlot->SetPosition(TopLeft + FVector2D(4.0, BarSize.Y + 8.0));
+        RowSlot->SetZOrder(BarSlot->GetZOrder() + 1);
+    }
+    else
+    {
+        RowSlot->SetAnchors(FAnchors(0.f, 0.f));
+        RowSlot->SetPosition(FVector2D(24.0, 120.0));
+    }
+    return Number;
 }
