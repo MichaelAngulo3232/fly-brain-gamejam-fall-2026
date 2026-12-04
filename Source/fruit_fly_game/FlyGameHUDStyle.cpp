@@ -6,6 +6,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -110,6 +112,61 @@ namespace
             LabelSlot->SetPosition(TopLeft + FVector2D(Side == 0 ? 10.0 : Size.X - 10.0, Size.Y * 0.5));
         }
     }
+
+    /** puts the GEN word and its number (TXT_Generation) in one row, at the spot GEN has in the designer.
+        separately they drift apart on other screen sizes; in one row the number always sits right after GEN.
+        to move them, move GEN in WBP_HUD: the number follows */
+    void HUDGlueGenNumber(UUserWidget* HUD)
+    {
+        UTextBlock* Word = nullptr;
+        UTextBlock* Number = nullptr;
+        HUD->WidgetTree->ForEachWidget([&Word, &Number](UWidget* Widget)
+        {
+            if (UTextBlock* Text = Cast<UTextBlock>(Widget))
+            {
+                if (Text->GetFName() == TEXT("TXT_Generation"))
+                {
+                    Number = Text;
+                }
+                else if (Text->GetText().ToString().TrimStartAndEnd().ToUpper() == TEXT("GEN"))
+                {
+                    Word = Text;
+                }
+            }
+        });
+
+        UCanvasPanelSlot* WordSlot = Word ? Cast<UCanvasPanelSlot>(Word->Slot) : nullptr;
+        UCanvasPanel* Canvas = WordSlot ? Cast<UCanvasPanel>(Word->GetParent()) : nullptr;
+        if (!Number || !Canvas)
+        {
+            return;   // not the layout we expect (or already in a row): leave it alone
+        }
+
+        // remember where GEN was put, before taking it out
+        const FAnchorData Layout = WordSlot->GetLayout();
+        const int32 ZOrder = WordSlot->GetZOrder();
+
+        Word->RemoveFromParent();
+        Number->RemoveFromParent();
+
+        UHorizontalBox* Row = HUD->WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+        UCanvasPanelSlot* RowSlot = Canvas->AddChildToCanvas(Row);
+        RowSlot->SetLayout(Layout);
+        RowSlot->SetAutoSize(true);   // exactly as wide as "GEN 1"
+        RowSlot->SetZOrder(ZOrder);
+
+        UHorizontalBoxSlot* WordInRow = Row->AddChildToHorizontalBox(Word);
+        WordInRow->SetVerticalAlignment(VAlign_Center);
+
+        UHorizontalBoxSlot* NumberInRow = Row->AddChildToHorizontalBox(Number);
+        NumberInRow->SetVerticalAlignment(VAlign_Center);
+        NumberInRow->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));   // small gap after GEN
+
+        // same size as the word, so it reads "GEN 1"
+        FSlateFontInfo NumberFont = Number->GetFont();
+        NumberFont.Size = Word->GetFont().Size;
+        Number->SetFont(NumberFont);
+    }
 }
 
 void FlyGameHUDStyle::Apply(UUserWidget* HUD)
@@ -193,6 +250,8 @@ void FlyGameHUDStyle::Apply(UUserWidget* HUD)
     {
         AddEndLabels(HUD, HungerBar, Font, TEXT("STARVING"), TEXT("FULL"));      // empty bar = starving, fills right
     }
+
+    HUDGlueGenNumber(HUD);   // after the GENERATION -> GEN rename above, so it finds "GEN"
 }
 
 UVerticalBox* FlyGameHUDStyle::MakeAnnouncement(UUserWidget* HUD, float TitleSize, float SubtitleSize, float HeightOnScreen)
