@@ -5,7 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 
-void UFlyMusicSubsystem::PlayMusic(USoundBase* Track, float Volume)
+void UFlyMusicSubsystem::PlayMusic(USoundBase* Track, float Volume, float FadeSeconds)
 {
     if (!Track)
     {
@@ -18,12 +18,24 @@ void UFlyMusicSubsystem::PlayMusic(USoundBase* Track, float Volume)
         return;
     }
 
-    StopMusic(0.0f);
+    StopMusic(FadeSeconds);   // the old song fades out at the same time the new one fades in
 
+    // made silent first (CreateSound2D doesn't start it), so it can fade in
     UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-    Music = UGameplayStatics::SpawnSound2D(World, Track, Volume, 1.0f, 0.0f, nullptr,
-                                           true,    // keep playing through level changes
-                                           false);  // keep the component around so we can check on it
+    Music = UGameplayStatics::CreateSound2D(World, Track, Volume, 1.0f, 0.0f, nullptr,
+                                            true,    // keep playing through level changes
+                                            false);  // keep the component around so we can check on it
+    if (Music)
+    {
+        if (FadeSeconds > 0.0f)
+        {
+            Music->FadeIn(FadeSeconds, 1.0f);
+        }
+        else
+        {
+            Music->Play();
+        }
+    }
     CurrentTrack = Music ? Track : nullptr;
 }
 

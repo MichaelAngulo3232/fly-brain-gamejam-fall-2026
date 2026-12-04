@@ -25,9 +25,10 @@ private:
     TObjectPtr<USoundBase> CurrentTrack;
 
 public:
-    /** plays Track. if Track is already playing, it just keeps going */
+    /** plays Track. if Track is already playing, it just keeps going.
+     *  FadeSeconds > 0: the old song fades out while Track fades in over that long */
     UFUNCTION(BlueprintCallable, Category = "Music")
-    void PlayMusic(USoundBase* Track, float Volume = 1.0f);
+    void PlayMusic(USoundBase* Track, float Volume = 1.0f, float FadeSeconds = 0.0f);
 
     /** fades the music out (0 = stop right away) */
     UFUNCTION(BlueprintCallable, Category = "Music")
