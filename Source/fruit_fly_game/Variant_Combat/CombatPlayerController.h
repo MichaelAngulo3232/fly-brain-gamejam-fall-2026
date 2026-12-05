@@ -10,8 +10,20 @@
 
 class UInputMappingContext;
 class ACombatCharacter;
+class UCanvasPanel;
+class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
 class UVerticalBox;
 class UWidget;
+
+/** one shot of salt: the shot (one hit, Will's bullet), and the grains drawn around it instead of the ball */
+struct FFlySaltSpray
+{
+	TWeakObjectPtr<AActor> Shot;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Grains;
+	TArray<FVector> Drift;    // where each grain drifts to: back along the shot (X) and out to the sides (Y, Z), -1..1
+	float Age = 0.f;
+};
 
 /**
  *  Simple Player Controller for a third person combat game
@@ -140,6 +152,40 @@ private:
 	/** the menu on screen (pause, win or game over), if any */
 	UPROPERTY()
 	TObjectPtr<class UFlyEndMenu> OpenMenu;
+
+	// ---- the salt gun ----
+
+	/** the crosshair in the middle of the screen, shown while the salt gun is out */
+	UPROPERTY()
+	TObjectPtr<UCanvasPanel> Crosshair;
+
+	/** the salt gun model in the banana's hand (SM_SaltGun), and how it sat in the hand before we aimed it */
+	TWeakObjectPtr<UStaticMeshComponent> SaltGun;
+	FRotator SaltGunHandRotation = FRotator::ZeroRotator;
+	bool bAimingSaltGun = false;
+
+	/** crosshair on while the gun is out, and the gun pointed at whatever is under the crosshair (it hung down) */
+	void UpdateSaltGun();
+
+	/** the salt shots in the air */
+	TArray<FFlySaltSpray> SaltSprays;
+
+	/** bullets just fired, dressed up as salt on the next update */
+	TArray<TWeakObjectPtr<AActor>> NewSaltShots;
+	FDelegateHandle ActorSpawnedHandle;
+
+	/** the salt grains' white */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SaltMaterial;
+
+	/** a bullet was fired: remember it */
+	void HandleActorSpawned(AActor* Actor);
+
+	/** hides the bullet's ball and puts a little cloud of salt grains around it */
+	void MakeSaltSpray(AActor* Shot);
+
+	/** spreads the grains out as the shot flies, and clears them when it hits */
+	void UpdateSaltSprays(float DeltaTime);
 
 	/** P / Esc / Options: the pause menu, or the win menu once all generations are cleared */
 	void CheckMenuKey();
@@ -278,6 +324,9 @@ protected:
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;
 
+	/** stops listening for fired bullets */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	/** Keeps the HUD in sync with the banana (runs every frame for the local player) */
 	virtual void PlayerTick(float DeltaTime) override;
 
@@ -316,5 +365,22 @@ protected:
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+	/** the salt spray: how many grains per shot, how wide the cloud opens (cm), how long the trail gets (cm),
+	 *  how fast it opens (s), and how big a grain is (cm) */
+	UPROPERTY(EditAnywhere, Category="Salt Gun", meta = (ClampMin = "1", ClampMax = "64"))
+	int32 SaltGrains = 18;
+
+	UPROPERTY(EditAnywhere, Category="Salt Gun", meta = (ClampMin = "0", Units = "cm"))
+	float SaltSpread = 55.0f;
+
+	UPROPERTY(EditAnywhere, Category="Salt Gun", meta = (ClampMin = "0", Units = "cm"))
+	float SaltTrail = 140.0f;
+
+	UPROPERTY(EditAnywhere, Category="Salt Gun", meta = (ClampMin = "0.01", Units = "s"))
+	float SaltOpenSeconds = 0.25f;
+
+	UPROPERTY(EditAnywhere, Category="Salt Gun", meta = (ClampMin = "0.5", Units = "cm"))
+	float SaltGrainSize = 7.0f;
 
 };

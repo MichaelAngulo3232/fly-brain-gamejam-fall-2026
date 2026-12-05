@@ -352,4 +352,7 @@ public:
 
 	/** full health (full ripeness), for healing by a share of it (the fridge) */
 	float GetMaxHP() const { return MaxHP; }
+
+	/** true while the salt gun is out (Will's BP_IsPistolEquipped), for the crosshair and the gun's aim */
+	bool IsPistolEquipped() { return BP_IsPistolEquipped(); }
 };

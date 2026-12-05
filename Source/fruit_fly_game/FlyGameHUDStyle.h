@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 
 class UBorder;
+class UCanvasPanel;
 class UImage;
 class UTextBlock;
 class UUserWidget;
@@ -64,4 +65,8 @@ namespace FlyGameHUDStyle
     /** the swarm kill counter: the squashed fly icon (T_FlyKill) and "0/0", just under the hunger bar.
      *  IconSize = icon height in pixels. returns the number text, to update */
     UTextBlock* MakeKillCounter(UUserWidget* HUD, float IconSize);
+
+    /** the salt gun's crosshair: four white ticks with dark edges and a dot, in the middle of the screen
+     *  (where the gun shoots: it aims at whatever is under the middle of the screen). hidden for now */
+    UCanvasPanel* MakeCrosshair(UUserWidget* HUD);
 }

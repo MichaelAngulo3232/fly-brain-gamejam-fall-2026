@@ -767,3 +767,55 @@ UTextBlock* FlyGameHUDStyle::MakeKillCounter(UUserWidget* HUD, float IconSize)
     }
     return Number;
 }
+
+UCanvasPanel* FlyGameHUDStyle::MakeCrosshair(UUserWidget* HUD)
+{
+    UCanvasPanel* Root = HUD ? Cast<UCanvasPanel>(HUD->GetRootWidget()) : nullptr;
+    if (!Root)
+    {
+        return nullptr;
+    }
+
+    // a 40 x 40 box in the middle of the screen
+    constexpr float CrossBoxSize = 40.f;
+    UCanvasPanel* Cross = HUD->WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("SaltGunCrosshair"));
+    Cross->SetVisibility(ESlateVisibility::Collapsed);
+    UCanvasPanelSlot* CrossSlot = Root->AddChildToCanvas(Cross);
+    CrossSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+    CrossSlot->SetAlignment(FVector2D(0.5, 0.5));
+    CrossSlot->SetPosition(FVector2D::ZeroVector);
+    CrossSlot->SetSize(FVector2D(CrossBoxSize, CrossBoxSize));
+
+    // a plain colored rectangle (an image with no picture draws solid)
+    auto AddBar = [HUD, Cross](float X, float Y, float W, float H, const FLinearColor& Color)
+    {
+        UImage* Bar = HUD->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+        Bar->SetColorAndOpacity(Color);
+        UCanvasPanelSlot* BarSlot = Cross->AddChildToCanvas(Bar);
+        BarSlot->SetPosition(FVector2D(X, Y));
+        BarSlot->SetSize(FVector2D(W, H));
+    };
+
+    // four ticks around a gap, and a dot: the dark edge first (1 px bigger all round), the white on top
+    constexpr float CrossMiddle = CrossBoxSize * 0.5f;
+    constexpr float CrossGap = 5.f;
+    constexpr float CrossLength = 9.f;
+    constexpr float CrossThick = 3.f;
+    struct FCrossBar { float X, Y, W, H; };
+    const FCrossBar Bars[] = {
+        { CrossMiddle - CrossThick * 0.5f, CrossMiddle - CrossGap - CrossLength, CrossThick, CrossLength },   // top
+        { CrossMiddle - CrossThick * 0.5f, CrossMiddle + CrossGap, CrossThick, CrossLength },            // bottom
+        { CrossMiddle - CrossGap - CrossLength, CrossMiddle - CrossThick * 0.5f, CrossLength, CrossThick },   // left
+        { CrossMiddle + CrossGap, CrossMiddle - CrossThick * 0.5f, CrossLength, CrossThick },            // right
+        { CrossMiddle - 1.f, CrossMiddle - 1.f, 2.f, 2.f },                         // dot
+    };
+    for (const FCrossBar& Bar : Bars)
+    {
+        AddBar(Bar.X - 1.f, Bar.Y - 1.f, Bar.W + 2.f, Bar.H + 2.f, Hex(TEXT("1C120C")));
+    }
+    for (const FCrossBar& Bar : Bars)
+    {
+        AddBar(Bar.X, Bar.Y, Bar.W, Bar.H, FLinearColor::White);
+    }
+    return Cross;
+}

@@ -30,6 +30,11 @@
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -179,6 +184,7 @@ void ACombatPlayerController::BeginPlay()
 					BunchBananas.Add(Banana);
 				}
 				MenuHint = FlyGameHUDStyle::MakeHint(HUDWidget, 18.0f);
+				Crosshair = FlyGameHUDStyle::MakeCrosshair(HUDWidget);   // the salt gun's, hidden until it's out
 				HUDWidget->WidgetTree->ForEachWidget([this](UWidget* Widget)
 				{
 					UTextBlock* Text = Cast<UTextBlock>(Widget);
@@ -201,7 +207,23 @@ void ACombatPlayerController::BeginPlay()
 		{
 			UE_LOG(Logfruit_fly_game, Warning, TEXT("HUD widget not found: %s"), *HUDWidgetClass.ToString());
 		}
+
+		// every salt gun shot gets dressed up as a spray of salt
+		if (UWorld* World = GetWorld())
+		{
+			ActorSpawnedHandle = World->AddOnActorSpawnedHandler(
+				FOnActorSpawned::FDelegate::CreateUObject(this, &ACombatPlayerController::HandleActorSpawned));
+		}
 	}
+}
+
+void ACombatPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->RemoveOnActorSpawnedHandler(ActorSpawnedHandle);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void ACombatPlayerController::PlayerTick(float DeltaTime)
@@ -215,6 +237,8 @@ void ACombatPlayerController::PlayerTick(float DeltaTime)
 	UpdateBananaDrop(DeltaTime);
 	PlaceBunchAfterTitle();
 	CheckMenuKey();
+	UpdateSaltGun();
+	UpdateSaltSprays(DeltaTime);
 }
 
 void ACombatPlayerController::PlaceBunchAfterTitle()
@@ -800,3 +824,186 @@ void ACombatPlayerController::UpdateKillCounter()
 		LastShownSwarm = Swarm;
 	}
 }
+
+void ACombatPlayerController::UpdateSaltGun()
+{
+	ACombatCharacter* Banana = Cast<ACombatCharacter>(GetPawn());
+	const bool bGunOut = Banana && !bGameOver && Banana->IsPistolEquipped();
+	if (Crosshair)
+	{
+		Crosshair->SetVisibility(bGunOut ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	// the salt gun model in this banana's hand (a new banana after a respawn has its own)
+	UStaticMeshComponent* Gun = SaltGun.Get();
+	if (Banana && (!Gun || Gun->GetOwner() != Banana))
+	{
+		Gun = nullptr;
+		bAimingSaltGun = false;
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(Banana);
+		for (UStaticMeshComponent* Mesh : Meshes)
+		{
+			if (Mesh && Mesh->GetStaticMesh() && Mesh->GetStaticMesh()->GetName() == TEXT("SM_SaltGun"))
+			{
+				Gun = Mesh;
+				break;
+			}
+		}
+		SaltGun = Gun;
+	}
+	if (!Gun)
+	{
+		return;
+	}
+
+	if (!bGunOut)
+	{
+		// put away: back the way it sits in the hand
+		if (bAimingSaltGun)
+		{
+			Gun->SetUsingAbsoluteRotation(false);
+			Gun->SetRelativeRotation(SaltGunHandRotation);
+			bAimingSaltGun = false;
+		}
+		return;
+	}
+	if (!bAimingSaltGun)
+	{
+		SaltGunHandRotation = Gun->GetRelativeRotation();
+		Gun->SetUsingAbsoluteRotation(true);   // it stays in the hand, but its aim is ours, not the hand's
+		bAimingSaltGun = true;
+	}
+
+	// point the barrel (the model's +X) at whatever is under the crosshair, the same spot the shot goes
+	FVector Target = Gun->GetComponentLocation() + GetControlRotation().Vector() * 5000.0;
+	if (PlayerCameraManager)
+	{
+		const FVector From = PlayerCameraManager->GetCameraLocation();
+		const FVector To = From + PlayerCameraManager->GetCameraRotation().Vector() * 20000.0;
+		FCollisionQueryParams AimParams(SCENE_QUERY_STAT(SaltGunAim), false, Banana);
+		FHitResult AimHit;
+		Target = GetWorld()->LineTraceSingleByChannel(AimHit, From, To, ECC_Visibility, AimParams) ? AimHit.ImpactPoint : To;
+	}
+	const FVector Barrel = Target - Gun->GetComponentLocation();
+	if (!Barrel.IsNearlyZero())
+	{
+		Gun->SetWorldRotation(Barrel.Rotation());
+	}
+}
+
+void ACombatPlayerController::HandleActorSpawned(AActor* Actor)
+{
+	// Will's salt gun fires BP_ShooterProjectile_Bullet
+	if (Actor && Actor->GetClass()->GetName().Contains(TEXT("ShooterProjectile")))
+	{
+		NewSaltShots.Add(Actor);
+	}
+}
+
+void ACombatPlayerController::MakeSaltSpray(AActor* Shot)
+{
+	USceneComponent* ShotRoot = Shot ? Shot->GetRootComponent() : nullptr;
+	UStaticMesh* Grain = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (!ShotRoot || !Grain)
+	{
+		return;
+	}
+	if (!SaltMaterial)
+	{
+		if (UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			SaltMaterial = UMaterialInstanceDynamic::Create(Plain, this);
+			SaltMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.95f, 0.91f));
+		}
+	}
+
+	// no ball: the shot is a cloud of grains now
+	TInlineComponentArray<UStaticMeshComponent*> Meshes(Shot);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		Mesh->SetVisibility(false);
+	}
+
+	FFlySaltSpray Spray;
+	Spray.Shot = Shot;
+	for (int32 i = 0; i < SaltGrains; ++i)
+	{
+		UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(Shot);
+		Piece->SetStaticMesh(Grain);
+		if (SaltMaterial)
+		{
+			Piece->SetMaterial(0, SaltMaterial);
+		}
+		Piece->SetMobility(EComponentMobility::Movable);
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetCastShadow(false);
+		Piece->SetupAttachment(ShotRoot);
+		Piece->RegisterComponent();
+		Piece->SetWorldScale3D(FVector(SaltGrainSize * FMath::FRandRange(0.6f, 1.3f) / 100.0f));   // the cube is 100 cm
+		Piece->SetWorldRotation(FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f)));
+		Piece->SetWorldLocation(ShotRoot->GetComponentLocation());
+		Spray.Grains.Add(Piece);
+
+		// a cone: some grains lead, most trail behind, all fan out to the sides
+		const FVector2D Side = FMath::RandPointInCircle(1.0f);
+		Spray.Drift.Add(FVector(-FMath::Square(FMath::FRand()), Side.X, Side.Y));
+	}
+	SaltSprays.Add(MoveTemp(Spray));
+}
+
+void ACombatPlayerController::UpdateSaltSprays(float DeltaTime)
+{
+	// bullets fired since the last update
+	for (const TWeakObjectPtr<AActor>& NewShot : NewSaltShots)
+	{
+		if (AActor* Shot = NewShot.Get())
+		{
+			MakeSaltSpray(Shot);
+		}
+	}
+	NewSaltShots.Reset();
+
+	for (int32 Index = SaltSprays.Num() - 1; Index >= 0; --Index)
+	{
+		FFlySaltSpray& Spray = SaltSprays[Index];
+		AActor* Shot = Spray.Shot.Get();
+		if (!Shot || Shot->IsActorBeingDestroyed())
+		{
+			SaltSprays.RemoveAtSwap(Index);   // its grains went with it
+			continue;
+		}
+		Spray.Age += DeltaTime;
+
+		// it hit something and stopped (or it's been flying for ages): the salt's spent
+		const FVector Velocity = Shot->GetVelocity();
+		if ((Spray.Age > 0.1f && Velocity.SizeSquared() < FMath::Square(100.0)) || Spray.Age > 4.0f)
+		{
+			for (const TWeakObjectPtr<UStaticMeshComponent>& Piece : Spray.Grains)
+			{
+				if (Piece.IsValid())
+				{
+					Piece->SetVisibility(false);
+				}
+			}
+			SaltSprays.RemoveAtSwap(Index);
+			continue;
+		}
+
+		// the cloud opens up as it flies, lined up with where it's going
+		const float Open = FMath::Min(Spray.Age / SaltOpenSeconds, 1.0f);
+		const float Width = SaltSpread * (0.15f + 0.85f * Open);
+		const FRotator Heading = Velocity.IsNearlyZero() ? Shot->GetActorRotation() : Velocity.Rotation();
+		const FTransform Frame(Heading, Shot->GetActorLocation());
+		for (int32 GrainIndex = 0; GrainIndex < Spray.Grains.Num(); ++GrainIndex)
+		{
+			UStaticMeshComponent* Piece = Spray.Grains[GrainIndex].Get();
+			if (!Piece)
+			{
+				continue;
+			}
+			const FVector& Drift = Spray.Drift[GrainIndex];
+			Piece->SetWorldLocation(Frame.TransformPosition(FVector(Drift.X * SaltTrail * Open, Drift.Y * Width, Drift.Z * Width)));
+		}
+	}
+}
+
